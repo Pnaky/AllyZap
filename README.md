@@ -6,6 +6,10 @@
   <a href="https://chromewebstore.google.com/detail/allyzap/ndaheikijjhppooeiioljekolkekfgie"><img src="https://img.shields.io/badge/Chrome-Nainstalovat_zdarma-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Nainstalovat do Chrome"></a>
   &nbsp;
   <a href="https://addons.mozilla.org/firefox/addon/allyzap/"><img src="https://img.shields.io/badge/Firefox-Nainstalovat_zdarma-FF7139?style=for-the-badge&logo=firefoxbrowser&logoColor=white" alt="Nainstalovat do Firefoxu"></a>
+  &nbsp;
+  <a href="https://microsoftedge.microsoft.com/addons/detail/allyzap/pgokjeffgjfcjkkdkgogijmaceanfnnh"><img src="https://img.shields.io/badge/Edge-Nainstalovat_zdarma-0078D7?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiPjxjaXJjbGUgY3g9IjEyIiBjeT0iMTIiIHI9IjEwIi8%2BPHBhdGggZD0iTTIgMTJoMjAiLz48cGF0aCBkPSJNMTIgMmExNSAxNSAwIDAgMSAwIDIwYTE1IDE1IDAgMCAxIDAtMjB6Ii8%2BPC9zdmc%2B" alt="Nainstalovat do Microsoft Edge"></a>
+  &nbsp;
+  <a href="https://apps.apple.com/cz/app/allyzap/id6835245929"><img src="https://img.shields.io/badge/Safari-Nainstalovat_zdarma-0D96F6?style=for-the-badge&logo=safari&logoColor=white" alt="Nainstalovat do Safari (Mac App Store)"></a>
 </p>
 
 <p align="center">
@@ -17,7 +21,7 @@
   <a href="#jak-projekt-vzniká"><img src="https://img.shields.io/badge/code_review-Gemini-8E75B2?logo=googlegemini&logoColor=white" alt="Code review: Gemini"></a>
 </p>
 
-**AllyZap** je rozšíření pro Chrome a Firefox (experimentálně i Safari na Macu), které vám na Alze řekne, jestli je cena opravdu výhodná. Ukazuje historii cen, hlídá vaše nákupní seznamy na pozadí, upozorní na podezřelé slevy a spočítá skutečnou cenu za kus. Funguje na alza.cz, alza.sk a alza.hu.
+**AllyZap** je rozšíření pro Chrome, Firefox, Microsoft Edge a Safari na Macu, které vám na Alze řekne, jestli je cena opravdu výhodná. Ukazuje historii cen, hlídá vaše nákupní seznamy na pozadí, upozorní na podezřelé slevy a spočítá skutečnou cenu za kus. Funguje na alza.cz, alza.sk a alza.hu.
 
 > **Neoficiální projekt.** Rozšíření nemá žádnou vazbu na Alza.cz a.s. Název „Alza“ je ochranná známka svého vlastníka a je zde použit jen k označení webu, se kterým rozšíření pracuje.
 
@@ -28,6 +32,7 @@
 - 📈 **Historie cen** v nákupních seznamech a na detailu produktu, včetně grafu s typy cen, dostupností a minimem/maximem.
 - 🔔 **Hlídání seznamů na pozadí** s notifikacemi při změně ceny. Počet změn se zobrazuje na ikoně rozšíření. Obsah hlídaného seznamu se před každou kontrolou načte z Alzy, takže se hlídají i položky přidané třeba v mobilní aplikaci a odebrané se přestanou kontrolovat. Když se kontrola přeruší (nejste na Alze přihlášeni, ceny bez DPH, Alza blokuje), na ikoně svítí oranžový „!“ a po přihlášení se kontrola spustí hned.
 - 🎯 **Cílová cena** u hlídaných produktů, a to i cílová cena za kus.
+- 🛎️ **Hlídání vidíte všude:** zvoneček u položek nákupního seznamu ukáže, proč se produkt hlídá (samostatně, v jiném seznamu, po nákupu), ve výpisech kategorií a ve vyhledávání je zvoneček s cílovou cenou přímo na dlaždici. Klikem na zvoneček hlídání zapnete nebo vypnete.
 - ⚠️ **Podezřelé slevy:** porovnání přeškrtnuté ceny s obvyklou cenou a hodnocení, jestli je aktuální cena opravdu výhodná.
 - ⏳ **Vyplatí se počkat?** Rytmus akcí: jak často a o kolik produkt obvykle zlevňuje.
 - 📅 **Loni touhle dobou:** u produktu s historií delší než rok uvidíte na detailu i v košíku, jestli loni v následujícím měsíci zlevnil (třeba před Black Friday).
@@ -37,12 +42,12 @@
 - 🧮 **Skutečná cena za kus** v kategoriích, v nákupním seznamu i na detailu produktu (i se slevou AlzaPlus+) a řazení celé kategorie podle ní.
 - 📏 **Cena za parametr** ve výpisech kategorií, kde Alza cenu za jednotku neuvádí: Kč/TB u disků, Kč/GB u pamětí, flash disků a paměťových karet, Kč/1000 mAh u powerbank a Kč/Wh u nabíjecích stanic. Řadí podle ní záložka „Za jednotku“.
 - ⚡ **Cena provozu spotřebičů:** odhad ceny elektřiny u lednic, mrazáků, praček a sušiček ve výpisech kategorií, na detailu produktu i u televizí, monitorů a myček. Počítá ze spotřeby a z ceny elektřiny, kterou zadáte v nastavení; záložka „S provozem“ seřadí výpis podle pořizovací ceny a provozu dohromady. Ve výpisech televizí a monitorů ji doplní tlačítko **Spočítat provoz** – spotřebu načte ze stránek produktů (nejvýš 48 na jedno kliknutí).
-- 🏷️ **Filtr slev v kategoriích:** „Sleva aspoň X %“, „Jen s kupónem“ a „S množstevní slevou“ v levém panelu filtrů – i se slevovým kódem a AlzaPlus+, proti obvyklé ceně z historie. Velký výpis se sám nenačítá celý: filtr projde načtené produkty a další přidá tlačítko „Načíst dalších 480“.
+- 🏷️ **Filtr slev v kategoriích:** „Sleva aspoň X %“, „Jen s kupónem“, „S množstevní slevou“ a „Jen hlídané“ v levém panelu filtrů – i se slevovým kódem a AlzaPlus+, proti obvyklé ceně z historie. Velký výpis se sám nenačítá celý: filtr projde načtené produkty a další přidá tlačítko „Načíst dalších 480“.
 - 👁️ **Paměť prohlížení** ve výpisech: „prohlédnuto“ u produktů, jejichž detail jste už otevřeli, vlastní poznámka k produktu a skrytí produktu nebo celé značky.
 - 🎟️ **Slevové kódy u produktů:** kódy z produktů, které jste viděli, s cenou po slevě a tlačítkem Kopírovat – v záložce **Kódy a poukazy** na stránce rozšíření; v popupu je jejich počet.
 - 🎁 **Peněženka poukazů:** vlastní slevové kódy a dárkové poukazy (stačí vložit text e-mailu, kód, částka a platnost se vyplní samy). V košíku je rozšíření nabídne k vložení a ukáže, kolik chybí do minimální objednávky, před koncem platnosti je připomene a použitý poukaz pozná z objednávky.
 - 🛒 **Košík:** hodnocení ceny u každé položky, souhrn nad položkami (kolik je nad a pod obvyklou cenou, kde se vyplatí počkat, podezřelé slevy), „Už máte“ u zboží, které jste už koupili, tip „+1 ks → nižší cena za kus“ u množstevní slevy a upozornění, když chybí slevový kód. Ze seznamu jde zboží do košíku i s kódem. Volitelný **měsíční rozpočet** ukáže, kolik jste tento měsíc utratili, kolik to bude s košíkem a kolik zbývá.
-- ↩️ **Hlídání po nákupu:** když koupené zboží do 14 dní zlevní, dozvíte se, že ho můžete vrátit a koupit levněji. Nové objednávky se načtou při návštěvě Alzy i při kontrole na pozadí; v přehledu změn je u koupeného zboží odkaz „Objednávky“.
+- ↩️ **Hlídání po nákupu:** když koupené zboží ve lhůtě pro vrácení (14 dní, s Alza Premium 30, nebo vlastní) zlevní, dozvíte se, že ho můžete vrátit a koupit levněji. Nové objednávky se načtou při návštěvě Alzy i při kontrole na pozadí; v přehledu změn je u koupeného zboží odkaz „Objednávky“.
 - 💸 **Připomínka cashbacku:** termíny akce už před nákupem a upozornění, až jde nákup zaregistrovat u výrobce.
 - 🛍️ **Moje nákupy** (volitelné, zapnete v nastavení): přehled všeho, co jste na Alze koupili – datum, cena, stav záruky, vrácené a reklamované zboží, odkaz na objednávku, faktura (PDF) jedním klikem a graf výdajů po letech a měsících i podle kategorií. Připomínka měsíc před koncem záruky u dražšího zboží a „Koupili jste…“ na detailu produktu, který už máte. **Vyplatí se AlzaPlus+?** odhadne, kolik vám členství za poslední rok ušetřilo nebo by ušetřilo, a **Dochází vám?** u opakovaně kupovaného zboží napoví, kdy ho budete kupovat znovu.
 - 🔍 **Srovnávače cen** na detailu produktu: Heureka, Zboží.cz, Árukereső jedním klikem. **Kopírovat nabídku** pošle název, ceny i s kódem a odkaz do chatu.
@@ -78,10 +83,13 @@ Rozhraní je v češtině, slovenštině, maďarštině a angličtině.
     <td><img src="docs/images/12-penezenka-poukazu.png" alt="Peněženka poukazů"><br><sub><b>Peněženka poukazů</b>: vlastní slevové kódy a dárkové poukazy s platností</sub></td>
   </tr>
   <tr>
-    <td colspan="2" valign="middle" align="center">
+    <td><img src="docs/images/13-hlidani-ve-vypisech.png" alt="Hlídání ve výpisu kategorie"><br><sub><b>Hlídání ve výpisech</b>: zvoneček, cílová cena na dlaždici a filtr Jen hlídané</sub></td>
+    <td valign="middle" align="center">
       <b>Zdarma a bez reklam.</b><br><br>
       <a href="https://chromewebstore.google.com/detail/allyzap/ndaheikijjhppooeiioljekolkekfgie">Chrome Web Store</a> ·
-      <a href="https://addons.mozilla.org/firefox/addon/allyzap/">Firefox Add-ons</a>
+      <a href="https://addons.mozilla.org/firefox/addon/allyzap/">Firefox Add-ons</a> ·
+      <a href="https://microsoftedge.microsoft.com/addons/detail/allyzap/pgokjeffgjfcjkkdkgogijmaceanfnnh">Edge Add-ons</a> ·
+      <a href="https://apps.apple.com/cz/app/allyzap/id6835245929">Mac App Store</a>
     </td>
   </tr>
 </table>
@@ -94,9 +102,10 @@ Rozhraní je v češtině, slovenštině, maďarštině a angličtině.
 |---|---|---|
 | **Chrome** | [Chrome Web Store](https://chromewebstore.google.com/detail/allyzap/ndaheikijjhppooeiioljekolkekfgie) | Chrome 121 nebo novější |
 | **Firefox** pro počítač | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/allyzap/) | Firefox 140 nebo novější (ne Android) |
-| **Safari** na Macu (experimentálně) | [sestavení na vlastním Macu](safari/README.md) | macOS 13 a Safari 18 nebo novější, Command Line Tools |
+| **Microsoft Edge** | [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/allyzap/pgokjeffgjfcjkkdkgogijmaceanfnnh) | Edge 121 nebo novější |
+| **Safari** na Macu | [Mac App Store](https://apps.apple.com/cz/app/allyzap/id6835245929) | macOS 13 a Safari 18 nebo novější |
 
-Verze pro Safari v App Storu není – sestavíte si ji sami jedním příkazem v Terminálu podle [návodu](safari/README.md). Hodí se pro ty, kdo se Terminálu nebojí.
+V Safari je rozšíření součástí aplikace AllyZap z Mac App Storu. Po instalaci ji jednou otevřete, povolte notifikace a v Safari → Nastavení → Rozšíření zaškrtněte AllyZap; aplikace vás tím provede. Sestavit si ji můžete i sami ze zdrojáků podle [návodu](safari/README.md).
 
 Potřebujete jen účet na Alze. Registrace je zdarma a rozšíření s ním pracuje stejně jako vy v prohlížeči.
 
@@ -222,15 +231,21 @@ Ne. Chrome pro Android rozšíření nepodporuje a Firefox pro Android nemá not
 
 ## Soukromí
 
-Všechna data (ceny, historie, nákupy, poukazy, poznámky, nastavení) se ukládají jen lokálně ve vašem prohlížeči. Rozšíření komunikuje výhradně s weby Alzy (`www.alza.*`, obrázky z `image.alza.*`, recenze z `webapi.alza.*`, faktura z `pdf.alza.*`) a nikam jinam nic neodesílá. Jedinou výjimkou jsou ikony srovnávačů cen (Heureka, Zboží.cz, Árukereső) na detailu produktu: načítají se přímo z jejich webů, takže ty vidí vaši IP adresu – nic dalšího se jim neposílá, ani jaký produkt si prohlížíte. Tlačítko Nahlásit chybu otevře stránku GitHubu, až když na něj kliknete. Rozšíření nemá žádnou analytiku ani sledování, což si můžete ověřit přímo ve zdrojovém kódu v tomto repozitáři.
+Všechna data (ceny, historie, nákupy, poukazy, poznámky, nastavení) se ukládají jen lokálně ve vašem prohlížeči. Rozšíření komunikuje s weby Alzy (`www.alza.*`, obrázky z `image.alza.*`, recenze z `webapi.alza.*`, faktura z `pdf.alza.*`). Mimo Alzu jde jen toto:
+
+- **Srovnávače cen** (Heureka, Zboží.cz, Árukereső) na detailu produktu: jejich ikony se načítají přímo z jejich webů. Srovnávač tak dostane vaši IP adresu a běžné údaje požadavku (například typ prohlížeče, případně své vlastní cookies), ne však stránku, ze které přicházíte. Kliknutí na ikonu otevře srovnávač v nové kartě a vyhledá v něm název produktu.
+- **Nahlásit chybu** otevře po kliknutí formulář na GitHubu s předvyplněným textem (verze, prohlížeč, jazyk, hlavní Alza a nejvýš 5 posledních chyb z logu bez adres produktů, slevových kódů a názvů koupeného zboží). Text je součástí adresy stránky, takže ho GitHub dostane už při otevření formuláře; zveřejní se, až hlášení sami odešlete.
+- **Ohodnotit rozšíření** otevře po kliknutí stránku rozšíření v obchodě, ze kterého ho máte. Nic se tím neodesílá.
+
+Rozšíření nemá žádnou analytiku ani sledování, což si můžete ověřit přímo ve zdrojovém kódu v tomto repozitáři.
 
 Z vašeho účtu na Alze rozšíření čte (s vaším přihlášením, stejně jako stránky Alzy, které si otevřete sami):
 
 - **Obsah hlídaných nákupních seznamů** – před každou kontrolou na pozadí.
-- **Objednávky za posledních 14 dní** pro hlídání ceny po nákupu – na stránkách Alzy i při kontrole na pozadí. Ukládá se koupené zboží (adresa, název, obrázek, cena, počet kusů, datum, konec lhůty pro vrácení), čas načtení a otisk seznamu rozpracovaných objednávek, podle kterého se pozná změna. Ze stejných objednávek se čtou slevové řádky – jen aby se poukaz z peněženky, který jste v košíku uplatnili, označil jako použitý. Vypnete volbou **Hlídat cenu po nákupu**.
+- **Objednávky ve lhůtě pro vrácení** (14 dní, s Alza Premium 30, nebo vlastní – nejvýš 90 dní) pro hlídání ceny po nákupu – na stránkách Alzy i při kontrole na pozadí. Ukládá se koupené zboží (adresa, název, obrázek, cena, počet kusů, datum, konec lhůty pro vrácení), čas načtení a otisk seznamu rozpracovaných objednávek, podle kterého se pozná změna. Ze stejných objednávek se čtou slevové řádky – jen aby se poukaz z peněženky, který jste v košíku uplatnili, označil jako použitý. Vypnete volbou **Hlídat cenu po nákupu**.
 - **Celý archiv objednávek** – jen když zapnete volbu **Moje nákupy – koupené zboží a záruky** (ve výchozím stavu je vypnutá). Ukládá se zboží (adresa, název, obrázek, značka, kategorie), u každého nákupu datum, počet kusů, cena, číslo objednávky (kvůli odkazu na ni), délka záruky a příznaky (jde reklamovat, vráceno, reklamováno, firemní nákup), a přehled objednávek (číslo, datum, částka). **Faktura (PDF)** si po kliknutí přečte tu jednu objednávku a doklad otevře v nové kartě; odkaz na něj se neukládá.
 
-Až po vašem kliknutí se z Alzy čtou také **recenze** produktu (Recenze naruby, až 300 nejnovějších, nic se neukládá) a **stránky produktů** ve výpisu televizí a monitorů (Spočítat provoz, nejvýš 48 na kliknutí, ukládá se jen spotřeba).
+Až po vašem kliknutí se z Alzy čtou také **recenze** produktu (Recenze naruby, až 300 nejnovějších, nic se neukládá) a **stránky produktů** ve výpisu televizí a monitorů (Spočítat provoz, nejvýš 48 na kliknutí, ukládá se jen spotřeba). Tlačítko **Přidat s kódem** pošle Alze po kliknutí požadavek na vložení produktu se slevovým kódem do košíku; bez vašeho kliknutí rozšíření do košíku nic nevkládá a nikdy samo neobjednává.
 
 Co si rozšíření ukládá od vás:
 
@@ -238,17 +253,19 @@ Co si rozšíření ukládá od vás:
 - **Poznámky k produktům**, **skryté produkty a značky** a u procházených produktů čas, kdy jste otevřeli jejich detail (štítek „prohlédnuto“).
 - **Nastavení** včetně měsíčního rozpočtu.
 
+Pro hledání závad si rozšíření vede deník posledních 50 běhů kontroly na pozadí a log chyb (nejvýš 200 záznamů: čas, verze, text chyby a adresa stránky Alzy, na které chyba vznikla). Oba zůstávají v prohlížeči, dokud je sami neodešlete v hlášení chyby nebo v souboru diagnostiky.
+
 Číslo vašeho účtu na Alze, jméno, adresa, platební údaje ani IČO se neukládají. Aby rozšíření poznalo, že se v prohlížeči přihlásil jiný účet, ukládá jen jeho otisk o čtyřech znacích a náhodnou sůl – číslo účtu z něj zjistit nejde. Po přihlášení jiného účtu se Moje nákupy toho předchozího odloží (zůstanou v prohlížeči) a vrátí se, až se k němu přihlásíte znovu; nákupy dvou účtů se nemíchají.
 
-Záloha (JSON) obsahuje historii cen, hlídané seznamy a produkty, cílové ceny, procházené produkty, připomínky cashbacku, peněženku poukazů včetně kódů, poznámky, skryté produkty a značky a nastavení. Nákupy v záloze nejsou a názvy koupeného zboží ani čísla objednávek se nedostanou do hlášení chyby ani do souboru diagnostiky. Vypnutím volby Moje nákupy se načítání zastaví, data zůstanou – smažete je tlačítkem **Smazat načtené nákupy** v záložce Moje nákupy, nebo se vším ostatním přes **Smazat všechna data…**.
+Záloha (JSON) obsahuje historii cen, hlídané seznamy a produkty, cílové ceny, procházené produkty, připomínky cashbacku, peněženku poukazů včetně kódů, poznámky, skryté produkty a značky a nastavení. Nákupy v záloze nejsou a názvy koupeného zboží ani čísla objednávek se nedostanou do hlášení chyby ani do souboru diagnostiky. Vypnutím volby Moje nákupy se načítání zastaví, data zůstanou – smažete je tlačítkem **Smazat načtené nákupy** v záložce Moje nákupy, nebo se vším ostatním přes **Smazat všechna data…**. To smaže všechno kromě nastavení, logu chyb, záznamu o jednorázových opravách dat a údaje o tom, které novinky jste viděli; log chyb smažete tlačítkem **Vymazat log chyb** (Nastavení → Obecné → Diagnostika).
 
 Zásady ochrany soukromí (pro obchody, česky i anglicky): [PRIVACY.md](PRIVACY.md).
 
 ## English
 
-**AllyZap** tells you whether a price on Alza (CZ, SK, HU) is really a deal: price history, suspicious-discount alerts, background watching of your wishlists with notifications, target prices, the real price per piece, price per parameter (e.g. per TB) and appliance running costs in category listings, a discount filter in categories, a browsing memory in listings (viewed products, your notes, hidden products and brands), discount codes seen on products, a voucher wallet for your own codes and gift vouchers, cart checks (price ratings and a summary, volume discounts, missing codes, goods you already own, an optional monthly budget), "this time last year" and "reviews inside out" on the product page, price watching after purchase, cashback reminders and an optional overview of your purchases with warranty reminders, invoices, an AlzaPlus+ savings estimate and a "running out?" list. Free, no ads, no tracking, all data stays in your browser – including the vouchers and notes you save and the orders it reads from your Alza account (the last 14 days for price watching after purchase; the whole order archive only if you turn on My purchases). The backup file contains your voucher codes, so keep it to yourself. Privacy policy: [PRIVACY.md](PRIVACY.md). The extension speaks English too – switch the language in the setup guide or in the settings.
+**AllyZap** tells you whether a price on Alza (CZ, SK, HU) is really a deal: price history, suspicious-discount alerts, background watching of your wishlists with notifications, target prices, the real price per piece, price per parameter (e.g. per TB) and appliance running costs in category listings, a discount filter in categories, a browsing memory in listings (viewed products, your notes, hidden products and brands), discount codes seen on products, a voucher wallet for your own codes and gift vouchers, cart checks (price ratings and a summary, volume discounts, missing codes, goods you already own, an optional monthly budget), "this time last year" and "reviews inside out" on the product page, price watching after purchase, cashback reminders and an optional overview of your purchases with warranty reminders, invoices, an AlzaPlus+ savings estimate and a "running out?" list. Free, no ads, no tracking, all data stays in your browser – including the vouchers and notes you save and the orders it reads from your Alza account (the return period – 14 days by default, 30 with Alza Premium – for price watching after purchase; the whole order archive only if you turn on My purchases). The backup file contains your voucher codes, so keep it to yourself. Privacy policy: [PRIVACY.md](PRIVACY.md). The extension speaks English too – switch the language in the setup guide or in the settings.
 
-Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/allyzap/ndaheikijjhppooeiioljekolkekfgie) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/allyzap/). Safari on macOS is experimental: you build it yourself on your Mac with one Terminal command, see [safari/README.md](safari/README.md) (in Czech). A setup guide opens right after installation. You need to be logged in to Alza and see prices including VAT for prices to be saved. Unofficial project, not affiliated with Alza.cz a.s. It is not just one person's work: I develop it together with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant, and code reviews are done with Google's Gemini.
+Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/allyzap/ndaheikijjhppooeiioljekolkekfgie), [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/allyzap/), [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/allyzap/pgokjeffgjfcjkkdkgogijmaceanfnnh) or, for Safari on a Mac, the [Mac App Store](https://apps.apple.com/app/allyzap/id6835245929) – open the AllyZap app once, allow notifications and turn the extension on in Safari → Settings → Extensions. A setup guide opens right after installation. You need to be logged in to Alza and see prices including VAT for prices to be saved. Unofficial project, not affiliated with Alza.cz a.s. It is not just one person's work: I develop it together with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant, and code reviews are done with Google's Gemini.
 
 ## Chyby a návrhy
 
@@ -288,7 +305,7 @@ Rozbalená vývojová verze má v Chrome jiné ID než verze z obchodu, takže m
 | `src/` | skript na stránkách Alzy (`content.js` a moduly v `content/`), výpisy kategorií (`category.js`), služba na pozadí (`background.js`), popup, nastavení, průvodce (`welcome/`), nápověda (`help/`) |
 | `src/shared/` | jádro sdílené všemi částmi (`core.js`) a jediný zapisovatel do úložiště (`store.js`) |
 | `src/chrome/`, `src/firefox/` | kód jen pro jeden prohlížeč |
-| `safari/` | experimentální verze pro Safari: sestavení macOS aplikace s rozšířením ze stejných souborů, notifikace přes aplikaci (návod v [safari/README.md](safari/README.md)); do balíčků pro Chrome a Firefox nejde |
+| `safari/` | verze pro Safari: macOS aplikace AllyZap s rozšířením ze stejných souborů, notifikace přes aplikaci; `build.sh` pro vlastní sestavení a testy (návod v [safari/README.md](safari/README.md)), `release.sh` pro Mac App Store; do balíčků pro Chrome a Firefox nejde |
 | `_locales/` | název a popis rozšíření v obchodech |
 | `tests/` | testy jádra, úložiště, překladů, nápovědy a průvodce |
 

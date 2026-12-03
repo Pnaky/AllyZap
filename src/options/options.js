@@ -29,6 +29,7 @@ const OPTIONS_ICONS = {
   helpLink: "help",
   welcomeLink: "explore",
   newsLink: "news",
+  rateLink: "star",
   tracking: "chart",
   notifications: "bell",
   testNotifications: "bell",
@@ -80,6 +81,9 @@ function applyStaticTexts() {
   document.documentElement.lang = ui.locale.split("-")[0];
   document.querySelectorAll("[data-i18n]").forEach((element) => setText(element, element.dataset.i18n));
   document.querySelectorAll("[data-i18n-title]").forEach((element) => (element.title = t(element.dataset.i18nTitle)));
+  // Ohodnotit v obchodě, odkud je rozšíření (Chrome Web Store / Firefox Add-ons / Mac App Store)
+  const reviewStore = AlzaCore.getReviewStore();
+  Object.assign(document.getElementById("rateLink"), { href: reviewStore.url, title: t("rateLinkTitle", reviewStore.name) });
   renderNotificationTest(); // Rada podle systému – text z OPTIONS_TEXTS
   document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => (element.placeholder = t(element.dataset.i18nPlaceholder)));
   document.querySelectorAll("[data-i18n-label]").forEach((element) => element.setAttribute("aria-label", t(element.dataset.i18nLabel)));
@@ -129,6 +133,7 @@ function applyLanguage(settings) {
   if (next === ui) return;
   ui = next;
   applyStaticTexts();
+  updatePageTitle();
   renderVersion();
   updateWipeButton();
   const logError = (error) => console.error(error);
@@ -154,18 +159,37 @@ function updateDependentRows() {
   const toggle = (rowId, enabled) => {
     const row = document.getElementById(rowId);
     row.classList.toggle("disabled", !enabled);
-    row.querySelectorAll("input").forEach((input) => (input.disabled = !enabled));
+    row.querySelectorAll("input, select").forEach((input) => (input.disabled = !enabled));
   };
   toggle("dropRow", form.notifyDrops.checked);
   toggle("quietRow", form.quietHours.checked);
   toggle("cashbackRow", form.watchPurchases.checked); // Připomínka cashbacku potřebuje objednávky
+  toggle("returnDaysRow", form.watchPurchases.checked); // Lhůta pro vrácení jen s hlídáním po nákupu
   toggle("warrantyRow", form.ownedItems.checked); // Připomínka konce záruky potřebuje Moje nákupy
   toggle("budgetRow", form.ownedItems.checked); // Rozpočet počítá výdaje z Mých nákupů
   toggle("energyRow", form.energyCost.checked);
   toggle("energyUsageRow", form.energyCost.checked);
   toggle("energyHoursRow", form.energyCost.checked);
   form.checkTime.hidden = form.checkSchedule.value !== "daily"; // Čas jen u kontroly jednou denně
+  returnDaysCustom.hidden = returnPreset.value !== "custom"; // Počet dní jen u vlastní lhůty
 }
+
+// Lhůta pro vrácení: výběr 14 / 30 / vlastní nastavuje políčko purchaseReturnDays (ukládá se to). Vlastní = políčko
+// s počtem dní; po načtení je vlastní každá lhůta mimo předvolby
+const returnPreset = document.getElementById("purchaseReturnPreset");
+const returnDaysCustom = document.getElementById("returnDaysCustom");
+function updateReturnPreset(days) {
+  returnPreset.value = AlzaCore.purchaseReturnPresets.includes(days) ? String(days) : "custom";
+}
+returnPreset.addEventListener("change", () => {
+  if (returnPreset.value === "custom") {
+    updateDependentRows();
+    form.purchaseReturnDays.focus();
+    return;
+  }
+  form.purchaseReturnDays.value = returnPreset.value;
+  saveSettings(returnPreset).catch((error) => showSaved(returnPreset, t("saveFailed", error.message)));
+});
 
 // Cena elektřiny se zadává v měně hlavní Alzy – políčko dostane název nastavení pro tuto měnu (energyPriceCZK…),
 // ostatní měny si nechají svou hodnotu
@@ -202,6 +226,8 @@ async function loadSettings() {
   form.categoryDiscountFilter.checked = settings.categoryDiscountFilter;
   form.saveBrowsing.checked = settings.saveBrowsing;
   form.watchPurchases.checked = settings.watchPurchases;
+  form.purchaseReturnDays.value = settings.purchaseReturnDays;
+  updateReturnPreset(settings.purchaseReturnDays);
   form.remindCashback.checked = settings.remindCashback;
   form.ownedItems.checked = settings.ownedItems;
   form.remindWarranty.checked = settings.remindWarranty;
@@ -268,6 +294,8 @@ async function saveSettings(source) {
   settings.energyYears = energyYears ?? settings.energyYears;
   const monthlyBudget = within(form.monthlyBudget, "monthlyBudget");
   settings.monthlyBudget = monthlyBudget ?? settings.monthlyBudget;
+  const returnDays = within(form.purchaseReturnDays, "purchaseReturnDays");
+  settings.purchaseReturnDays = returnDays ?? settings.purchaseReturnDays;
   settings.energyCyclesPerWeek = energyCycles ?? settings.energyCyclesPerWeek;
   await AlzaStore.run({ type: "assign", key: SETTINGS_KEY, values: settings });
   updateHelpLink(settings);
@@ -283,6 +311,9 @@ async function saveSettings(source) {
   if (energyPrice === null || energyPriceInput.name !== energyKey) updateEnergyField(settings);
   // Měsíční rozpočet stejně: neplatná hodnota (záporná, prázdná) se vrátí na uloženou, jednotka podle hlavní Alzy
   if (monthlyBudget === null) form.monthlyBudget.value = settings.monthlyBudget;
+  // Lhůta mimo rozsah se vrátí na uloženou; výběr zůstane na „vlastní“, dokud ho uživatel nezmění
+  if (returnDays === null) form.purchaseReturnDays.value = settings.purchaseReturnDays;
+  if (returnPreset.value !== "custom") updateReturnPreset(settings.purchaseReturnDays);
   updateBudgetUnit(settings);
   updateDependentRows();
   showSaved(source, t("saved"));
@@ -397,7 +428,9 @@ function smallButton(text, title, onClick) {
 // === Řaditelné tabulky ===
 // Sloupec: { label (klíč textu), key?, value?: (položka) => číslo | text | null, text?: true }. Klik na záhlaví řadí –
 // nový sloupec text A→Z, čísla a data od největšího, stejný sloupec obrátí směr; prázdné hodnoty vždy na
-// konec. view = { sort, desc } je stav řazení, který přežije překreslení tabulky
+// konec. view = { sort, desc } je stav řazení, který přežije překreslení tabulky.
+// Klávesnice: záhlaví je v pořadí tabulátoru, řadí Enter a mezerník a směr řazení čtečce říká aria-sort. Řazení tabulku
+// postaví znovu – view.focus si pamatuje místo záhlaví řazeného z klávesnice, ať fokus zůstane na jeho novém záhlaví
 
 function sortItems(items, columns, view) {
   const column = columns.find((candidate) => candidate.key === view.sort);
@@ -423,15 +456,35 @@ function createSortableTable(columns, view, onSort) {
       th.className = key === view.sort ? "sortable sorted" : "sortable";
       if (key === view.sort) th.textContent += view.desc ? " ▼" : " ▲";
       th.title = t("sortTitle");
-      th.addEventListener("click", (event) => {
-        event.stopPropagation(); // záhlaví vnořené tabulky nesmí sbalit rozbalený řádek
+      th.tabIndex = 0;
+      if (key === view.sort) th.setAttribute("aria-sort", view.desc ? "descending" : "ascending");
+      const sort = () => {
         view.desc = key === view.sort ? !view.desc : !text;
         view.sort = key;
         onSort();
+      };
+      th.addEventListener("click", (event) => {
+        event.stopPropagation(); // záhlaví vnořené tabulky nesmí sbalit rozbalený řádek
+        sort();
+      });
+      th.addEventListener("keydown", (event) => {
+        if (event.target !== th || !["Enter", " "].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
+        event.preventDefault(); // mezerník by stránku posunul
+        view.focus = [...document.querySelectorAll("th.sortable")].indexOf(th);
+        sort();
       });
     }
     head.appendChild(th);
   });
+  // Po řazení z klávesnice fokus zpět na záhlaví na stejném místě stránky (jeden view sdílí i víc tabulek – produkty
+  // rozbalených seznamů): až je nová tabulka ve stránce, a jen když fokus mezitím neodešel jinam
+  if (Number.isInteger(view.focus)) {
+    const index = view.focus;
+    delete view.focus;
+    setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body) document.querySelectorAll("th.sortable")[index]?.focus();
+    });
+  }
   return table;
 }
 
@@ -1631,8 +1684,15 @@ function showView(view) {
   dataViewBox.hidden = view !== "data";
   form.hidden = view !== "settings";
   document.querySelectorAll(view === "data" ? "[data-settings-tab]" : ".tab[data-tab]").forEach((button) => button.setAttribute("aria-selected", "false"));
-  document.title = t(view === "data" ? "pageTitleData" : "pageTitle");
+  updatePageTitle();
   updatePanelTitle();
+}
+
+// Titulek záložky prohlížeče podle zobrazeného pohledu – i po změně jazyka (applyLanguage). <title> proto nemá
+// data-i18n: applyStaticTexts by ho po načtení nastavení v jiném jazyce, než má prohlížeč, přepsal na „Nastavení“
+// i v pohledu Moje data
+function updatePageTitle() {
+  document.title = t(currentView === "data" ? "pageTitleData" : "pageTitle");
 }
 
 // Nadpis karty = název vybrané položky panelu s počtem; vloží se na začátek zobrazeného panelu

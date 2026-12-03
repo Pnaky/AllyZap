@@ -25,6 +25,9 @@ const WELCOME_TEXTS = {
     finish: "Dokončit ✓",
 
     pickTitle: "Kde nakupujete nejčastěji?",
+    pickCountryCz: "Česko · Kč",
+    pickCountrySk: "Slovensko · €",
+    pickCountryHu: "Maďarsko · Ft",
     pickHelp: "Vyberte svou Alzu – ověření pak proběhne jen na ní, takže bude rychlejší a přesnější. Změníte ji kdykoli v nastavení; ceny se ukládají na všech Alzách, kde jste přihlášeni.",
     checkTitle: "Může rozšíření ukládat ceny?",
     checkLead: "Klikněte na Ověřit – rozšíření na pozadí otevře Alzu s vaším přihlášením a zkontroluje, co je hotové a co ještě zbývá.",
@@ -65,7 +68,7 @@ const WELCOME_TEXTS = {
     watchHowProduct: "Jeden produkt – na detailu produktu tlačítko „Hlídat na pozadí“.",
     watchHowTarget: "Cílová cena – na detailu zadejte cenu, za kterou chcete koupit. Ozve se, jakmile ji Alza nabídne.",
     watchPurchasesHelp:
-      "Když koupené zboží do 14 dní zlevní, upozorní vás – můžete ho vrátit a koupit levněji. Rozšíření k tomu čte seznam objednávek z „Moje objednávky“ na Alze; zůstává jen ve vašem prohlížeči.",
+      "Když koupené zboží ve lhůtě pro vrácení (14 dní, s Alza Premium 30 – změníte v nastavení) zlevní, upozorní vás – můžete ho vrátit a koupit levněji. Rozšíření k tomu čte seznam objednávek z „Moje objednávky“ na Alze; zůstává jen ve vašem prohlížeči.",
     remindCashbackHelp: "U zboží s cashbackem připomene, kdy a do kdy nákup zaregistrovat u výrobce. Potřebuje hlídání ceny po nákupu.",
 
     categoriesTitle: "Co ukázat ve výpisech kategorií",
@@ -94,6 +97,9 @@ const WELCOME_TEXTS = {
     newsSettingsLead: "Zeleně označené volby jsou nové. Zapnuté už fungují – co nechcete, vypněte; vypnuté si můžete zapnout. Ukládá se hned.",
     newsAll: "Projít celé nastavení",
     newsClose: "Hotovo ✓",
+    newsRateTitle: "Pomáhá vám AllyZap?",
+    newsRateText: "Krátké hodnocení v obchodě {0} pomůže ostatním ho najít.",
+    newsRateButton: "Ohodnotit",
     newBadge: "Nové",
   },
   sk: {
@@ -119,6 +125,9 @@ const WELCOME_TEXTS = {
     finish: "Dokončiť ✓",
 
     pickTitle: "Kde nakupujete najčastejšie?",
+    pickCountryCz: "Česko · Kč",
+    pickCountrySk: "Slovensko · €",
+    pickCountryHu: "Maďarsko · Ft",
     pickHelp: "Vyberte svoju Alzu – overenie potom prebehne len na nej, takže bude rýchlejšie a presnejšie. Zmeníte ju kedykoľvek v nastaveniach; ceny sa ukladajú na všetkých Alzách, kde ste prihlásení.",
     checkTitle: "Môže rozšírenie ukladať ceny?",
     checkLead: "Kliknite na Overiť – rozšírenie na pozadí otvorí Alzu s vaším prihlásením a skontroluje, čo je hotové a čo ešte zostáva.",
@@ -159,7 +168,7 @@ const WELCOME_TEXTS = {
     watchHowProduct: "Jeden produkt – na detaile produktu tlačidlo „Sledovať na pozadí“.",
     watchHowTarget: "Cieľová cena – na detaile zadajte cenu, za ktorú chcete kúpiť. Ozve sa, len čo ju Alza ponúkne.",
     watchPurchasesHelp:
-      "Keď kúpený tovar do 14 dní zlacnie, upozorní vás – môžete ho vrátiť a kúpiť lacnejšie. Rozšírenie na to číta zoznam objednávok z „Moje objednávky“ na Alze; zostáva len vo vašom prehliadači.",
+      "Keď kúpený tovar v lehote na vrátenie (14 dní, s Alza Premium 30 – zmeníte v nastaveniach) zlacnie, upozorní vás – môžete ho vrátiť a kúpiť lacnejšie. Rozšírenie na to číta zoznam objednávok z „Moje objednávky“ na Alze; zostáva len vo vašom prehliadači.",
     remindCashbackHelp: "Pri tovare s cashbackom pripomenie, kedy a do kedy nákup zaregistrovať u výrobcu. Potrebuje sledovanie ceny po nákupe.",
 
     categoriesTitle: "Čo ukázať vo výpisoch kategórií",
@@ -188,6 +197,9 @@ const WELCOME_TEXTS = {
     newsSettingsLead: "Zelenou označené voľby sú nové. Zapnuté už fungujú – čo nechcete, vypnite; vypnuté si môžete zapnúť. Ukladá sa hneď.",
     newsAll: "Prejsť celé nastavenie",
     newsClose: "Hotovo ✓",
+    newsRateTitle: "Pomáha vám AllyZap?",
+    newsRateText: "Krátke hodnotenie v obchode {0} pomôže ostatným ho nájsť.",
+    newsRateButton: "Ohodnotiť",
     newBadge: "Nové",
   },
   hu: {
@@ -213,6 +225,9 @@ const WELCOME_TEXTS = {
     finish: "Befejezés ✓",
 
     pickTitle: "Hol vásárol a legtöbbet?",
+    pickCountryCz: "Csehország · Kč",
+    pickCountrySk: "Szlovákia · €",
+    pickCountryHu: "Magyarország · Ft",
     pickHelp: "Válassza ki az Alzáját – az ellenőrzés csak azon fut, így gyorsabb és pontosabb lesz. Bármikor módosíthatja a beállításokban; az árak minden Alzán mentődnek, ahol be van jelentkezve.",
     checkTitle: "Mentheti a bővítmény az árakat?",
     checkLead: "Kattintson az Ellenőrzés gombra – a bővítmény a háttérben megnyitja az Alzát az ön bejelentkezésével, és megnézi, mi van kész és mi van még hátra.",
@@ -253,7 +268,7 @@ const WELCOME_TEXTS = {
     watchHowProduct: "Egy termék – a termékoldalon a „Figyelés a háttérben” gomb.",
     watchHowTarget: "Célár – a termékoldalon adja meg, mennyiért venné meg. Szól, amint az Alza ennyiért kínálja.",
     watchPurchasesHelp:
-      "Ha a megvásárolt termék 14 napon belül olcsóbb lesz, értesíti – visszaküldheti, és olcsóbban újra megveheti. Ehhez a bővítmény az Alza „Rendeléseim” oldaláról olvassa a rendelések listáját; ez csak a böngészőjében marad.",
+      "Ha a megvásárolt termék a visszaküldési határidőn belül (14 nap, Alza Premiummal 30 – a beállításokban módosítható) olcsóbb lesz, értesíti – visszaküldheti, és olcsóbban újra megveheti. Ehhez a bővítmény az Alza „Rendeléseim” oldaláról olvassa a rendelések listáját; ez csak a böngészőjében marad.",
     remindCashbackHelp: "Cashbackes terméknél emlékeztet, mikortól és meddig regisztrálhatja a vásárlást a gyártónál. A vásárlás utáni árfigyelés szükséges hozzá.",
 
     categoriesTitle: "Mit mutasson a kategórialistákban",
@@ -282,6 +297,9 @@ const WELCOME_TEXTS = {
     newsSettingsLead: "A zölddel jelölt beállítások újak. A bekapcsoltak már működnek – amit nem szeretne, kapcsolja ki; a kikapcsoltakat bekapcsolhatja. A mentés azonnali.",
     newsAll: "A teljes beállítás végigjárása",
     newsClose: "Kész ✓",
+    newsRateTitle: "Hasznos Önnek az AllyZap?",
+    newsRateText: "Egy rövid értékelés ({0}) segít másoknak megtalálni.",
+    newsRateButton: "Értékelés",
     newBadge: "Új",
   },
   en: {
@@ -307,6 +325,9 @@ const WELCOME_TEXTS = {
     finish: "Finish ✓",
 
     pickTitle: "Where do you shop most?",
+    pickCountryCz: "Czechia · Kč",
+    pickCountrySk: "Slovakia · €",
+    pickCountryHu: "Hungary · Ft",
     pickHelp: "Pick your Alza – the check then runs only there, so it's faster and more accurate. You can change it any time in settings; prices are saved on every Alza you're signed in to.",
     checkTitle: "Can the extension save prices?",
     checkLead: "Click Check – the extension opens Alza in the background with your sign-in and checks what's done and what's left.",
@@ -347,7 +368,7 @@ const WELCOME_TEXTS = {
     watchHowProduct: "A single product – the “Watch in background” button on the product page.",
     watchHowTarget: "Target price – enter the price you want to pay on the product page. You'll hear as soon as Alza offers it.",
     watchPurchasesHelp:
-      "If an item you bought gets cheaper within 14 days, you get notified – you can return it and buy it again for less. For this the extension reads your order list from “My orders” on Alza; it stays in your browser only.",
+      "If an item you bought gets cheaper within the return period (14 days, 30 with Alza Premium – change it in the settings), you get notified – you can return it and buy it again for less. For this the extension reads your order list from “My orders” on Alza; it stays in your browser only.",
     remindCashbackHelp: "For items with cashback, it reminds you when and until when to register the purchase with the manufacturer. Requires watching the price after purchase.",
 
     categoriesTitle: "What to show in category listings",
@@ -376,6 +397,9 @@ const WELCOME_TEXTS = {
     newsSettingsLead: "Options marked green are new. Those switched on already work – turn off what you don't want; switch on the others if you like. Changes save right away.",
     newsAll: "Go through all settings",
     newsClose: "Done ✓",
+    newsRateTitle: "Is AllyZap helping you?",
+    newsRateText: "A short review in {0} helps others find it.",
+    newsRateButton: "Rate it",
     newBadge: "New",
   },
 };
@@ -383,6 +407,40 @@ const WELCOME_TEXTS = {
 // Odrážky novinek po vydáních (průvodce #news) – klíč = verze z AlzaCore.releases (src/shared/core.js), nejnovější
 // první; ve všech jazycích stejný počet odrážek (hlídá tests/welcome.test.js). Jen to, co uživatele zajímá – krátce
 const RELEASE_NEWS = {
+  "2026.12.3": {
+    cz: [
+      "Hlídání vidíte všude: zvoneček u položek nákupního seznamu ukáže, proč se produkt hlídá (samostatně, v jiném seznamu, po nákupu), a klikem hlídání zapnete nebo vypnete.",
+      "Výpisy kategorií a vyhledávání: zvoneček hlídání a cílová cena přímo na dlaždici produktu.",
+      "Nový filtr Jen hlídané v bloku AllyZap ve výpisech.",
+      "Prohlédnuté produkty ukazuje ve výpisech jen malá ikona s datem.",
+      "Hlídání po nákupu s lhůtou pro vrácení podle vás: 14 dní, 30 dní pro Alza Premium, nebo vlastní (Nastavení → Sledování cen).",
+      "Anglická verze Alzy: ceny nad 1 000 se čtou správně a nákupy s chybnou cenou se v Mých nákupech načtou znovu.",
+    ],
+    sk: [
+      "Sledovanie vidíte všade: zvonček pri položkách nákupného zoznamu ukáže, prečo sa produkt sleduje (samostatne, v inom zozname, po nákupe), a kliknutím sledovanie zapnete alebo vypnete.",
+      "Výpisy kategórií a vyhľadávanie: zvonček sledovania a cieľová cena priamo na dlaždici produktu.",
+      "Nový filter Len sledované v bloku AllyZap vo výpisoch.",
+      "Pozreté produkty ukazuje vo výpisoch len malá ikona s dátumom.",
+      "Sledovanie po nákupe s lehotou na vrátenie podľa vás: 14 dní, 30 dní pre Alza Premium, alebo vlastná (Nastavenia → Sledovanie cien).",
+      "Anglická verzia Alzy: ceny nad 1 000 sa čítajú správne a nákupy s chybnou cenou sa v Mojich nákupoch načítajú znova.",
+    ],
+    hu: [
+      "A figyelés mindenhol látszik: a bevásárlólista tételeinél a csengő megmutatja, miért figyelt a termék (külön, másik listában, vásárlás után), és kattintással be- vagy kikapcsolhatja a figyelést.",
+      "Kategórialisták és keresés: a figyelés csengője és a célár közvetlenül a termék csempéjén.",
+      "Új szűrő a listákban, az AllyZap blokkban: Csak figyeltek.",
+      "A megtekintett termékeket a listákban csak egy kis ikon jelzi a dátummal.",
+      "Figyelés vásárlás után saját visszaküldési határidővel: 14 nap, 30 nap Alza Premiummal, vagy egyéni (Beállítások → Árkövetés).",
+      "Az Alza angol változata: az 1 000 feletti árak helyesen olvasódnak be, a hibás árú vásárlások a Vásárlásaim lapon újratöltődnek.",
+    ],
+    en: [
+      "Watching is visible everywhere: a bell on shopping list items shows why a product is watched (on its own, in another list, after purchase), and a click turns watching on or off.",
+      "Category listings and search: the watch bell and the target price right on the product tile.",
+      "New Watched only filter in the AllyZap block in listings.",
+      "Viewed products are marked in listings by just a small icon with the date.",
+      "Watching after purchase with your return period: 14 days, 30 days for Alza Premium, or custom (Settings → Price tracking).",
+      "English version of Alza: prices over 1,000 are now read correctly, and purchases with a wrong price are reloaded in My purchases.",
+    ],
+  },
   "2026.11.16": {
     cz: [
       "Peněženka poukazů: vlastní slevové kódy a dárkové poukazy na jednom místě (záložka Kódy a poukazy), v košíku je rozšíření nabídne k vložení. Připomenutí před koncem platnosti nastavíte níže.",

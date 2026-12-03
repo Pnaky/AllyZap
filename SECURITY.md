@@ -5,7 +5,7 @@
 Bezpečnostní chyby prosím **nehlaste veřejným issue**. Použijte neveřejné hlášení přímo na GitHubu:
 **Security → [Report a vulnerability](https://github.com/Pnaky/AllyZap/security/advisories/new)**.
 
-Hlášení uvidím jen já. Napište, co se dá zneužít, jak to zopakovat a ve které verzi rozšíření a prohlížeči se to děje. Ozvu se, jakmile to půjde. Projekt vzniká ve volném čase, takže pevnou lhůtu slíbit neumím. Opravu vydám v nové verzi v Chrome Web Store i ve Firefox Add-ons a po vydání můžeme hlášení zveřejnit.
+Hlášení uvidím jen já. Napište, co se dá zneužít, jak to zopakovat a ve které verzi rozšíření a prohlížeči se to děje. Ozvu se, jakmile to půjde. Projekt vzniká ve volném čase, takže pevnou lhůtu slíbit neumím. Opravu vydám v nové verzi ve všech obchodech (Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons, Mac App Store) a po vydání můžeme hlášení zveřejnit.
 
 ## Co sem patří
 

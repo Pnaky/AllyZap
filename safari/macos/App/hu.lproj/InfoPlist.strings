@@ -1,0 +1,4 @@
+/* Az AllyZap alkalmazás magyarul (lásd cs.lproj/InfoPlist.strings) */
+"CFBundleDisplayName" = "AllyZap";
+"CFBundleName" = "AllyZap";
+"NSHumanReadableCopyright" = "AllyZap © Jan Pňakovič, GNU GPL v3.0. Nem áll kapcsolatban az Alza.cz a.s.-vel.";

@@ -9,6 +9,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const { loadCore, loadBackground } = require("./load-core");
+const { loadContent } = require("./load-content");
 
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -97,4 +98,139 @@ test("kontrola na pozadí: s cenou přepíše v záznamu i cenu jiného stavu �
   await bg.context.runWatch({ force: true, trigger: "manual" });
   assert.equal(bg.data[KEY_TV].conditions, undefined);
   assert.deepEqual(bg.errors, []);
+});
+
+// === Audit 2026-11-20 č. 23 a č. 35 ===
+
+test("seznam: produkt, který se přestal prodávat, dostane nový čas záznamu bez starých cen jiných stavů a množstevních slev", async () => {
+  const { tracker, data } = loadContent({
+    storage: { [KEY_TV]: { original: 74990, lastUpdated: 5, packCount: 2, quantityTiers: TIERS, conditions: OLD, minPrice: { value: 71241, timestamp: 3 } } },
+    files: ["src/content/targets.js"],
+  });
+  Object.assign(tracker, { removeSpinnerFromItem() {}, updateLoadingNotification() {} });
+  tracker.fetchProductPage = async () => ({ ok: true, isProduct: true, saveProblem: null, vatSignMissing: false, name: "TV", prices: {}, availability: "Prodej skončil", packCount: null, quantityTiers: null, conditions: null });
+  const history = [];
+  tracker.recordPriceHistory = async (...args) => history.push(args);
+
+  const result = await tracker.fetchOriginalPrice(URL_TV, { querySelector: () => null }, "42");
+  assert.deepEqual(plain(result), { noPrice: true });
+  const record = plain(data[KEY_TV]);
+  assert.equal(record.noPrice, true);
+  assert.ok(record.lastUpdated > 5, "záznam vypadá čerstvě");
+  assert.equal(record.conditions, undefined, "„Levněji rozbalený“ z doby, kdy se produkt prodával, v čerstvém záznamu nezůstane");
+  assert.equal(record.quantityTiers, undefined);
+  // Ceny mizí, historické minimum a počet kusů zůstávají
+  assert.deepEqual(record, { noPrice: true, lastUpdated: record.lastUpdated, listId: "42", packCount: 2, minPrice: { value: 71241, timestamp: 3 }, url: URL_TV });
+  assert.equal(history.length, 1, "prázdný stav se zapíše do historie");
+});
+
+test("záznam ceny: sloučení bere metaúdaje jen ve správném tvaru – stejně jako setPageMeta", async () => {
+  const { AlzaCore, chrome, context } = loadCore({ storage: { [KEY_TV]: { original: 74990, lastUpdated: 5, packCount: 2, quantityTiers: TIERS, conditions: OLD, warranty: { m: 24, b: false } } }, files: ["src/shared/store.js"] });
+  const merge = (record, incoming) => plain(AlzaCore.mergePriceRecord(structuredClone(record), incoming, null, 1000));
+  const stored = { original: 100, packCount: 4, quantityTiers: TIERS, conditions: OLD, warranty: { m: 24, b: false } };
+
+  // Ceny jiných stavů: cizí klíče pryč, jen známé stavy s kladnou cenou; neplatný tvar = produkt je nemá
+  assert.deepEqual(merge(stored, { original: 100, conditions: { current: "new", prices: { new: 100, unpacked: 90, used: "80", evil: 1 }, extra: "<script>" } }).conditions, { current: "new", prices: { new: 100, unpacked: 90 } });
+  [{ current: "evil", prices: {} }, "x", 5, [], { current: "new", prices: { new: 100 } }].forEach((conditions) => assert.equal(merge(stored, { original: 100, conditions }).conditions, undefined, JSON.stringify(conditions)));
+  // Množstevní slevy: jen platná tabulka stupňů
+  assert.deepEqual(merge(stored, { original: 100, quantityTiers: [[1, 2, 50], [3, 100000, 40]] }).quantityTiers, [[1, 2, 50], [3, 100000, 40]]);
+  [[[1, 2]], "x", {}, [[1, 1, 100]], [[1, 1, "100"], [2, 5, 90]]].forEach((quantityTiers) => assert.equal(merge(stored, { original: 100, quantityTiers }).quantityTiers, undefined, JSON.stringify(quantityTiers)));
+  // Počet kusů a záruka: neplatná hodnota se nepřevezme (původní zůstává), null maže, platná přepíše
+  [0, -3, 2.5, "6", {}, true].forEach((packCount) => assert.equal(merge(stored, { original: 100, packCount }).packCount, 4, JSON.stringify(packCount)));
+  assert.equal(merge(stored, { original: 100, packCount: 6 }).packCount, 6);
+  assert.equal(merge(stored, { original: 100, packCount: null }).packCount, undefined);
+  [{ m: 0 }, { m: "24" }, { m: 1000 }, "24", 24, { b: true }].forEach((warranty) => assert.deepEqual(merge(stored, { original: 100, warranty }).warranty, { m: 24, b: false }, JSON.stringify(warranty)));
+  assert.deepEqual(merge(stored, { original: 100, warranty: { m: 36, b: 1, extra: "x" } }).warranty, { m: 36, b: true });
+  // Jen neplatné metaúdaje nejsou nové načtení – čas záznamu se nemění
+  assert.equal(merge({ ...stored, lastUpdated: 5 }, { packCount: "6", conditions: "x" }).lastUpdated, 5);
+  assert.equal(merge({ ...stored, lastUpdated: 5 }, { original: 100, packCount: "6" }).lastUpdated, 1000);
+
+  // Totéž přes úložiště (mergePrices smí volat content script)
+  const AlzaStore = context.AlzaStore;
+  AlzaStore.isWriter = true;
+  await AlzaStore.run({ type: "mergePrices", domain: "alza_cz", records: { [URL_TV]: { original: 74990, packCount: "x", warranty: "x", quantityTiers: "<img>", conditions: { current: "new", prices: { new: 74990, unpacked: 72690, evil: "<img>" } } } } });
+  const record = plain(chrome.storage.local.data[KEY_TV]);
+  assert.deepEqual(record.conditions, NEW);
+  assert.equal(record.quantityTiers, undefined);
+  assert.equal(record.packCount, 2);
+  assert.deepEqual(record.warranty, { m: 24, b: false });
+});
+
+test("store: setPageMeta nezapisuje, když se metaúdaje liší jen pořadím klíčů", async () => {
+  // Úložiště pořadí klíčů objektu nezaručuje – uložený záznam je má obráceně než sanitizeConditions
+  const reordered = { prices: { unpacked: 72690, new: 74990 }, current: "new" };
+  const { AlzaCore, chrome, context } = loadCore({ storage: { [KEY_TV]: { original: 74990, lastUpdated: 5, quantityTiers: TIERS, conditions: reordered } }, files: ["src/shared/store.js"] });
+  context.AlzaStore.isWriter = true;
+  let writes = 0;
+  chrome.storage.onChanged.addListener(() => writes++);
+  await context.AlzaStore.run({ type: "setPageMeta", domain: "alza_cz", url: URL_TV, conditions: NEW, quantityTiers: TIERS });
+  assert.equal(writes, 0);
+  // Skutečná změna (cena, počet stupňů) se dál zapíše
+  await context.AlzaStore.run({ type: "setPageMeta", domain: "alza_cz", url: URL_TV, conditions: { ...NEW, prices: { ...NEW.prices, unpacked: 72000 } }, quantityTiers: TIERS });
+  assert.equal(writes, 1);
+  await context.AlzaStore.run({ type: "setPageMeta", domain: "alza_cz", url: URL_TV, conditions: { ...NEW, prices: { ...NEW.prices, unpacked: 72000 } }, quantityTiers: [...TIERS.slice(0, 1), [2, 5, 90], [6, 100000, 80]] });
+  assert.equal(writes, 2);
+
+  assert.equal(AlzaCore.isSameData({ a: 1, b: [1, { c: 2, d: 3 }] }, { b: [1, { d: 3, c: 2 }], a: 1 }), true);
+  [
+    [{ a: 1 }, { a: 1, b: undefined }],
+    [{ a: 1 }, { a: 2 }],
+    [[1, 2], [2, 1]],
+    [[1, 2], { 0: 1, 1: 2 }],
+    [null, {}],
+    [{ a: null }, { a: {} }],
+    [1, "1"],
+  ].forEach(([a, b]) => assert.equal(AlzaCore.isSameData(a, b), false, JSON.stringify([a, b])));
+  assert.equal(AlzaCore.isSameData(null, null), true);
+});
+
+test("detail produktu: metaúdaje stránky se do záznamu zapíšou, jen když se ceny smí ukládat a stránka patří produktu", async () => {
+  // Skutečný recordProductPageVisit a úložiště; čtení stránky (přihlášení, DPH, ceny, přepínač stavů) nahrazené
+  const visit = async ({ problem = null, pathname = "/77-samsung-qe77s95h-d13360942.htm" } = {}) => {
+    const loaded = loadContent({
+      storage: { [KEY_TV]: { original: 71241, lastUpdated: 5, conditions: OLD } },
+      files: ["src/content/insights.js", "src/content/history.js", "src/content/product-panel.js"],
+      pathname,
+    });
+    const { tracker, AlzaCore, chrome } = loaded;
+    Object.assign(AlzaCore, {
+      getSaveProblem: () => problem,
+      isVatSignMissing: () => false,
+      getDocumentConditions: () => NEW,
+      getDocumentQuantityTiers: () => TIERS,
+      extractAvailabilityFromDocument: () => "Skladem",
+    });
+    tracker.getProductPagePrices = () => ({ original: 74990 });
+    let redraws = 0;
+    tracker.scheduleProductPanel = () => redraws++;
+    tracker.state.product = { url: URL_TV, name: "TV", image: null };
+    tracker.state.productData = structuredClone(chrome.storage.local.data[KEY_TV]);
+    const ops = [];
+    const run = loaded.AlzaStore.run.bind(loaded.AlzaStore);
+    loaded.AlzaStore.run = (op) => (ops.push(op.type), run(op));
+    await tracker.recordProductPageVisit(true);
+    return { record: plain(loaded.data[KEY_TV]), history: loaded.data["alzaHistory_alza_cz_13360942"], ops, redraws, state: tracker.state };
+  };
+
+  // V pořádku: cena jiného stavu a množstevní slevy z dnešní stránky, čas záznamu beze změny, historie zapsaná
+  const ok = await visit();
+  assert.deepEqual(ok.ops, ["setPageMeta", "appendHistory"]);
+  assert.deepEqual(ok.record, { original: 71241, lastUpdated: 5, conditions: NEW, quantityTiers: TIERS });
+  assert.ok(Array.isArray(ok.history) && ok.history.length > 0);
+  assert.equal(ok.state.productSaveProblem, null);
+
+  // Nepřihlášen / ceny bez DPH: nic se nezapíše (ani metaúdaje), karta ukáže důvod
+  for (const problem of ["notifyProblemNotLogged", "notifyProblemWithoutVat"]) {
+    const blocked = await visit({ problem });
+    assert.deepEqual(blocked.ops, [], problem);
+    assert.deepEqual(blocked.record, { original: 71241, lastUpdated: 5, conditions: OLD }, problem);
+    assert.equal(blocked.history, undefined);
+    assert.equal(blocked.state.productSaveProblem, problem);
+    assert.equal(blocked.redraws, 1);
+  }
+
+  // Alza vyměnila detail bez načtení stránky – adresa už patří jinému produktu, jeho přepínač stavů sem nepatří
+  const moved = await visit({ pathname: "/jiny-produkt-d99.htm" });
+  assert.equal(moved.ops.includes("setPageMeta"), false);
+  assert.deepEqual(moved.record, { original: 71241, lastUpdated: 5, conditions: OLD });
 });

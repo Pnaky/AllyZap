@@ -43,9 +43,10 @@
     check(`${name}: ikony doplněné`, icons.length === 0, icons.map((element) => element.dataset.icon).join(", "));
 
     if (file.startsWith("help")) {
-      // Nápověda je společná pro všechny prohlížeče – musí ale radit i pro Safari
-      const tip = [...document.querySelectorAll("p.tip")].find((p) => p.textContent.includes("Chrome Helper"));
-      check(`${name}: rada k notifikacím zmiňuje Safari a aplikaci AllyZap`, tip && /Safari/.test(tip.textContent) && tip.textContent.includes("AllyZap"), tip?.textContent);
+      // Nápověda je společná pro všechny prohlížeče: rada k notifikacím nejmenuje žádný prohlížeč (zásady Edge
+      // Add-ons) a posílá na tlačítko Vyzkoušet notifikace, pod kterým je rada pro Safari (kontrola u #s-notifications)
+      const tip = [...document.querySelectorAll("p.tip")].find((p) => p.querySelector('[data-icon="bell"]') && /macOS/.test(p.textContent));
+      check(`${name}: rada k notifikacím odkazuje na Vyzkoušet notifikace a nejmenuje prohlížeče`, tip && !/Chrome|Firefox|Edge|Safari/.test(tip.textContent), tip?.textContent);
     } else {
       // Mimo nápovědu se ukazují jen rady pro tento prohlížeč
       const chromeOnly = ["Chrome Helper", "skládačk", "puzzle", "chrome://", "about:addons", "Google Chrome"].filter((text) => visibleText().includes(text));

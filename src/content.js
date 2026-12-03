@@ -77,6 +77,7 @@ const AlzaPriceTracker = {
     historyTriggers: new WeakSet(), // Prvky s listenerem pro otevření historie
     noPriceUrls: new Set(), // Neprodávané produkty – prázdná cena u nich není chybějící cena k dotažení
     savedRecords: new Map(), // Právě uložené záznamy (productUrl → record) pro zobrazení bez dalšího čtení storage
+    watchMarkerFocus: null, // Zvoneček položky seznamu, na který uživatel klikl s fokusem klávesnice (watch.js)
     scheduledFrames: new Set(), // Úlohy naplánované na příští snímek (scheduleFrame)
     variantStats: null, // Výběr velikosti na detailu: { záhlaví výběru: ceny variant } přečtené z rozbalených nabídek
     quantityTotalResize: false, // Posluchač změny velikosti okna pro sloupec součtu už je
@@ -86,6 +87,14 @@ const AlzaPriceTracker = {
     saveBlocked: null, // Důvod pozastavení ukládání (nepřihlášen, ceny bez DPH…) – platí do dalšího načtení seznamu
     saveBlockedElement: null,
     watchLists: {}, // Hlídané seznamy (kopie alzaWatchLists) pro vykreslení zvonečků bez čtení storage
+    // Zvoneček u položek seznamu (watch.js setupItemWatch): kopie alzaWatchProducts a alzaPurchases, volba
+    // watchPurchases; watchIndex = hlídané seznamy podle čísla produktu (spočítaný z watchIndexSource)
+    watchProducts: {},
+    purchases: {},
+    watchPurchases: true,
+    itemWatchReady: false,
+    watchIndex: null,
+    watchIndexSource: null,
     targets: {}, // Cílové ceny (kopie alzaTargets)
     itemData: new WeakMap(), // Položka seznamu → { url, priceMap, change, packCount, discountWarning, strikethroughWarning, verdict }
     listView: { filter: "all", sort: "default" }, // Filtr a řazení v liště nad seznamem
@@ -166,6 +175,7 @@ const AlzaPriceTracker = {
       if (isListPage) {
         this.observePageChanges().catch((error) => console.error("Error observing page changes:", error));
         this.setupWatchBells();
+        this.setupItemWatch();
         this.setupCartWarnings();
         this.setupPriceCards();
         this.setupBasketCodes();
@@ -593,11 +603,12 @@ const AlzaPriceTracker = {
       );
 
     // Produkt se neprodává – uložit prázdný záznam a pokračovat bez chyby. Příznak noPrice nastaví lastUpdated,
-    // takže se produkt 15 minut znovu nestahuje
+    // takže se produkt 15 minut znovu nestahuje. Množstevní slevy a ceny jiných stavů se smažou (null) – v záznamu
+    // s novým časem by jinak zůstaly staré (položka ještě v košíku by dál nabízela „Levněji rozbalený“)
     if (AlzaCore.getPriceEntries(prices || {}).length === 0) {
       this.removeSpinnerFromItem(itemElement);
       this.state.noPriceUrls.add(productUrl);
-      const oldPrices = await this.savePricesToStorage({ [productUrl]: { noPrice: true } }, listId);
+      const oldPrices = await this.savePricesToStorage({ [productUrl]: { noPrice: true, quantityTiers: null, conditions: null } }, listId);
       recordHistory({}, oldPrices);
       this.state.savedRecords.delete(productUrl);
       this.updateLoadingNotification();
@@ -944,6 +955,7 @@ const AlzaPriceTracker = {
         cheaperConditions,
         discountCode: formattedPrices.find(({ type }) => type === "discount")?.code || null, // Vložení do košíku s kódem
       });
+      this.updateWatchMarker(itemElement);
       this.updateTargetMarker(itemElement);
       this.scheduleListToolbar();
       this.updatePriceInsights(itemElement, productId, priceMap).catch((error) =>

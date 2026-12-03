@@ -17,7 +17,7 @@ async function fetchProductPage(url) {
     if (!response.ok) return { ok: false, status: response.status, error: `HTTP ${response.status}` };
     if (!AlzaCore.isAlzaUrl(response.url)) return { ok: false, status: 0, offsite: true, error: "přesměrováno mimo Alzu" };
 
-    const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+    const doc = new DOMParser().parseFromString(AlzaCore.stripInlineHandlers(await response.text()), "text/html");
     const prices = AlzaCore.extractPricesFromDocument(doc);
     return {
       ok: true,
@@ -51,7 +51,7 @@ async function fetchTermsPage(url) {
     const response = await fetch(url, { credentials: "include", signal: controller.signal });
     if (!response.ok) return { ok: false, status: response.status, error: `HTTP ${response.status}` };
     if (!AlzaCore.isAlzaUrl(response.url)) return { ok: false, status: 0, offsite: true, error: "přesměrováno mimo Alzu" };
-    const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+    const doc = new DOMParser().parseFromString(AlzaCore.stripInlineHandlers(await response.text()), "text/html");
     // Jen skripty a styly – článek akce bývá i uvnitř <header> (AEG: header.or-header), hlavičku webu nechat.
     // Na začátek popis stránky – bývá v něm platnost akce („Akce platí od 2. 11. 2026 do 3. 1. 2027“)
     doc.querySelectorAll("script, style, noscript, template").forEach((element) => element.remove());

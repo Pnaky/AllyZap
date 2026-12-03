@@ -4,7 +4,7 @@
 //   WebHarness <stránka.html[#kotva]> <kořen pro čtení souborů>
 //
 // Prostředí: HARNESS_SIZE=šířkaxvýška (výchozí 900x700), HARNESS_SNAPSHOT=soubor.png – po dokončení uloží snímek stránky
-// (kontrola vzhledu očima)
+// (kontrola vzhledu očima); prázdná hodnota = bez snímku
 
 import AppKit
 import WebKit
@@ -82,7 +82,9 @@ let size = dimensions.count == 2 ? NSSize(width: dimensions[0], height: dimensio
 
 let app = NSApplication.shared
 app.setActivationPolicy(.prohibited)
-let harness = Harness(page: page, root: URL(fileURLWithPath: arguments[2]), size: size, snapshotPath: environment["HARNESS_SNAPSHOT"])
+// run.sh předává HARNESS_SNAPSHOT vždy – bez SNAPSHOTS prázdné: to není cesta, snímek se nedělá
+let snapshotPath = environment["HARNESS_SNAPSHOT"].flatMap { $0.isEmpty ? nil : $0 }
+let harness = Harness(page: page, root: URL(fileURLWithPath: arguments[2]), size: size, snapshotPath: snapshotPath)
 DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
     print("TIMEOUT – stránka nedokončila testy do 60 s")
     exit(2)

@@ -196,10 +196,10 @@ Object.assign(AlzaPriceTracker, {
     if (lowest !== null) marker.title += `\n${this.getTargetStatus(target, lowest, data.priceMap)}`;
     if (lowest !== null && lowest <= target.price) marker.classList.add("alza-price-tracker-target-marker--reached");
     // Terč vlevo, šipka hodnocení vždy těsně u ceny – ať jsou šipky v seznamu pod sebou; součet více kusů
-    // (showQuantityTotal) zůstává úplně vlevo
+    // (showQuantityTotal) zůstává úplně vlevo, zvoneček hlídání (watch.js) mezi ním a terčem
     const indicators = this.getPriceIndicators(priceContainer);
-    const total = indicators.querySelector(":scope > .alza-price-tracker-quantity-total");
-    if (total) total.after(marker);
+    const before = indicators.querySelector(":scope > .alza-price-tracker-watch-marker") || indicators.querySelector(":scope > .alza-price-tracker-quantity-total");
+    if (before) before.after(marker);
     else indicators.prepend(marker);
   },
 

@@ -1,13 +1,17 @@
-// Hlídání po nákupu: koupené zboží z „Moje objednávky“ (posledních 14 dní, bez zrušených) do
+// Hlídání po nákupu: koupené zboží z „Moje objednávky“ (ve lhůtě pro vrácení z nastavení – 14 dní, s Alza Premium 30;
+// bez zrušených) do
 // AlzaCore.storageKeys.purchases. Kontrola na pozadí ho pak hlídá do konce lhůty pro vrácení a při zlevnění
 // upozorní („Koupili jste za X, teď stojí Y. Vrátit a koupit znovu ho můžete nejméně do D.“ – background.js checkPurchase).
 // Objednávky se čtou stejným API jako stránka „Moje objednávky“ s přihlášením uživatele – ze stránky Alzy
 // (purchases.js) i při kontrole na pozadí (background.js syncOrders). Číslo účtu se nikam neukládá, volající ho
 // pokaždé zjistí ze stránky Alzy (getUserId).
 // Úplné načtení nejvýš jednou za AlzaCore.purchaseSyncHours; mezitím nejvýš jednou za purchaseProbeMinutes jen seznam
-// aktivních objednávek – změna (nová, zrušená, doručená objednávka) = hned úplné načtení.
+// aktivních objednávek – změna (nová, zrušená, doručená objednávka) = hned úplné načtení. Úplné načtení hned i po
+// změně lhůty pro vrácení v nastavení (`<doména>:days` = lhůta posledního úplného načtení) – delší lhůta potřebuje
+// starší objednávky.
 const AlzaOrders = {
-  maxOrders: 20,
+  maxOrders: 20, // Objednávek na jeden dotaz do archivu (běžná 14denní lhůta se vejde do prvního)
+  archiveMaxPages: 10, // Nejvýš tolik dotazů do archivu za jedno načtení – dlouhá lhůta (až 90 dní) a hodně objednávek
   detailDelayMs: 300, // Rozestup dotazů na detaily objednávek, ať Alza nedostane dávku najednou
   retryMinutes: 3, // Po nepovedené kontrole (chyba, nepřihlášený) se další zkusí nejdřív za tuto dobu
   failedSyncRetryMinutes: 30, // Úplné načtení s nenačteným archivem / detailem se zopakuje za tuto dobu (ne za 6 h)
@@ -55,6 +59,7 @@ const AlzaOrders = {
     const markKey = `${domainKey}:mark`;
     const failsKey = `${domainKey}:fails`;
     const otherKey = `${domainKey}:otherProbe`;
+    const daysKey = `${domainKey}:days`;
     const probeMs = AlzaCore.purchaseProbeMinutes * 60 * 1000;
     const readSync = () => this.readSync();
     const stored = await readSync();
@@ -103,9 +108,13 @@ const AlzaOrders = {
       const active = await getJson(`${base}/active?productFilterType=0`).catch(() => null);
       const mark = this.mark(active);
       if (mark === null) throw new Error("objednávky se nepodařilo načíst");
-      const fullDue = accountChanged || Date.now() - (Number(fresh[domainKey]) || 0) >= AlzaCore.purchaseSyncHours * 60 * 60 * 1000;
+      const days = AlzaCore.getPurchaseReturnDays(await AlzaCore.getSettings());
+      const fullDue =
+        accountChanged ||
+        Date.now() - (Number(fresh[domainKey]) || 0) >= AlzaCore.purchaseSyncHours * 60 * 60 * 1000 ||
+        (Number(fresh[daysKey]) || AlzaCore.purchaseReturnDays) !== days; // Lhůta se v nastavení změnila
       if (!fullDue && mark === fresh[markKey]) return { status: "unchanged", added: [] };
-      const { added, blocked, failed } = await this.sync({ domainKey, origin, base, getJson, active });
+      const { added, blocked, failed } = await this.sync({ domainKey, origin, base, getJson, active, days });
       // Účet během načítání přepnula jiná kontrola (pozadí × stránka Alzy v kontejneru): čas úplného načtení se
       // nezapíše – nejbližší kontrola hlídaného účtu načte objednávky celé a nákupy, které k němu nepatří, odstraní
       if (tag && (await readSync())[`${domainKey}:account`] !== tag) return { status: "synced", added };
@@ -122,7 +131,7 @@ const AlzaOrders = {
       const retry = failed && failsBefore + 1 < this.failedSyncMaxRetries;
       const syncedAt = retry ? Date.now() - fullMs + this.failedSyncRetryMinutes * 60 * 1000 : Date.now();
       const fails = retry ? failsBefore + 1 : 0;
-      await assign({ [domainKey]: syncedAt, [markKey]: mark, ...((fails > 0 || failsBefore > 0) && { [failsKey]: fails }) });
+      await assign({ [domainKey]: syncedAt, [markKey]: mark, [daysKey]: days, ...((fails > 0 || failsBefore > 0) && { [failsKey]: fails }) });
       return { status: "synced", added };
     } catch (error) {
       await release().catch(() => {});
@@ -213,20 +222,34 @@ const AlzaOrders = {
 
   // Úplné načtení: aktivní (už načtené) + archiv, detail každé objednávky ve lhůtě (s rozestupem detailDelayMs).
   // Vrací { added: [názvy nově přidaného zboží], complete (úplný přehled objednávek za lhůtu – jen pak se mažou
-  // nákupy, které v objednávkách už nejsou), blocked (dávku detailů ukončil jistič, zbylé objednávky se nenačetly) }
-  async sync({ domainKey, origin, base, getJson, active }) {
-    const since = Date.now() - AlzaCore.purchaseReturnDays * AlzaCore.dayMs;
-    const archive = await getJson(`${base}/archive?productFilterType=0&offset=0&limit=${this.maxOrders}`).catch(() => null);
-    const archived = Array.isArray(archive?.value) ? archive.value : [];
-    // Načtení selhalo (síť, chyba serveru) – na rozdíl od complete: false u velkého počtu objednávek má smysl ho brzy zopakovat
-    let failed = !Array.isArray(archive?.value);
-    // Úplný přehled objednávek za lhůtu: obě načtení prošla a archiv nekončí uprostřed lhůty (víc než maxOrders)
-    let complete =
-      active !== null && typeof active === "object" && Array.isArray(archive?.value) &&
-      (archived.length < this.maxOrders || archived.some((order) => Date.parse(order?.created) < since));
+  // nákupy, které v objednávkách už nejsou), blocked (dávku detailů ukončil jistič, zbylé objednávky se nenačetly) }.
+  // days = lhůta pro vrácení z nastavení (AlzaCore.getPurchaseReturnDays)
+  async sync({ domainKey, origin, base, getJson, active, days = AlzaCore.purchaseReturnDays }) {
+    const since = Date.now() - days * AlzaCore.dayMs;
+    // Archiv po stránkách od nejnovější, dokud nedojde za začátek lhůty nebo na konec (s rozestupem detailDelayMs).
+    // covered = archiv pokrývá celou lhůtu; failed = načtení selhalo (síť, chyba serveru) – na rozdíl od archivu
+    // delšího než archiveMaxPages stránek má smysl ho brzy zopakovat
+    const archived = [];
+    let covered = false;
+    let failed = false;
+    for (let page = 0; page < this.archiveMaxPages && !covered; page++) {
+      if (page > 0) await new Promise((resolve) => setTimeout(resolve, this.detailDelayMs));
+      const archive = await getJson(`${base}/archive?productFilterType=0&offset=${page * this.maxOrders}&limit=${this.maxOrders}`).catch(() => null);
+      if (!Array.isArray(archive?.value)) {
+        failed = true;
+        break;
+      }
+      archived.push(...archive.value);
+      covered = archive.value.length < this.maxOrders || archive.value.some((order) => Date.parse(order?.created) < since);
+    }
+    // Úplný přehled objednávek za lhůtu: obě načtení prošla a archiv nekončí uprostřed lhůty
+    let complete = active !== null && typeof active === "object" && covered;
+    // Archiv: value[]; aktivní objednávky: groups[].orders[]. Každá objednávka jednou – mezi dvěma dotazy do archivu
+    // se objednávky mohou posunout (nová v archivu) a táž by přišla na dvou stránkách
+    const seen = new Set();
     const orders = [...archived, ...(Array.isArray(active?.groups) ? active.groups.flatMap((group) => group?.orders || []) : [])]
-      // Archiv: value[]; aktivní objednávky: groups[].orders[]
-      .filter((order) => Date.parse(order?.created) >= since && !AlzaCore.isCancelledOrder(order?.state) && typeof order?.self?.href === "string");
+      .filter((order) => Date.parse(order?.created) >= since && !AlzaCore.isCancelledOrder(order?.state) && typeof order?.self?.href === "string")
+      .filter((order) => !seen.has(order.self.href) && seen.add(order.self.href));
 
     const purchases = {};
     const voucherOrders = []; // Slevové řádky objednávek – použité poukazy z peněženky (markVouchersUsed)
@@ -270,7 +293,7 @@ const AlzaOrders = {
       // Každý nákup zvlášť v buys ({ price, boughtAt, returnUntil, count }) – AlzaCore.getPurchaseDrop vybere nákup,
       // který jde ještě vrátit a vrácení ušetří nejvíc (cena, čas i lhůta z téže objednávky). lastBoughtAt = nejnovější
       // nákup – totožnost záznamu pro notifiedPrice (nový nákup téhož zboží začíná bez upozornění)
-      AlzaCore.parseOrderPurchases(detail, domainKey).forEach(({ key, ...purchase }) => {
+      AlzaCore.parseOrderPurchases(detail, domainKey, { returnDays: days }).forEach(({ key, ...purchase }) => {
         const previous = purchases[key];
         const cheaper = !previous || purchase.price < previous.price || (purchase.price === previous.price && purchase.boughtAt > previous.boughtAt);
         const buys = [...(previous?.buys || []), { price: purchase.price, boughtAt: purchase.boughtAt, returnUntil: purchase.returnUntil, count: purchase.count }].sort(

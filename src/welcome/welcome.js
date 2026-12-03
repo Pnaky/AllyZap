@@ -392,9 +392,6 @@ function renderDomainPick() {
   document.querySelectorAll(".domain").forEach((button) => button.setAttribute("aria-checked", String(button.dataset.domain === primaryDomain)));
 }
 
-// Logo z CDN Alzy – bez připojení zůstane jen název
-document.querySelectorAll(".domain img").forEach((image) => image.addEventListener("error", () => image.classList.add("broken")));
-
 document.querySelectorAll(".domain").forEach((button) =>
   button.addEventListener("click", async () => {
     if (button.dataset.domain === primaryDomain) return;
@@ -502,6 +499,16 @@ function renderNewsTexts() {
     return block;
   });
   document.getElementById("newsReleases").replaceChildren(...blocks);
+  // Ohodnotit v obchodě, odkud je rozšíření (Chrome Web Store / Microsoft Edge Add-ons / Firefox Add-ons). Ve verzi
+  // pro Mac App Store se prosba neukazuje: stránka novinek se po aktualizaci otevírá sama a pravidlo 5.6.1 App Storu
+  // vlastní výzvy k hodnocení nedovoluje. Odkaz Ohodnotit v nastavení (otevírá ho uživatel sám) zůstává všude
+  const reviewStore = AlzaCore.getReviewStore();
+  const rate = document.getElementById("newsRate");
+  rate.hidden = reviewStore === AlzaCore.reviewStores.safari;
+  if (rate.hidden) return;
+  AlzaIcons.prepend(document.querySelector(".rate-star"), "star");
+  document.getElementById("newsRateText").textContent = t("newsRateText", reviewStore.name);
+  document.getElementById("newsRateLink").href = reviewStore.url;
 }
 
 // Zelené zvýraznění a štítek Nové – po každém přepsání textů (popisek volby se přepisuje celý)

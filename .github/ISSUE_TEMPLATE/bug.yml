@@ -37,8 +37,8 @@ body:
       options:
         - Chrome
         - Firefox
-        - Edge
-        - Safari (experimentální)
+        - Microsoft Edge
+        - Safari
         - jiný
     validations:
       required: true

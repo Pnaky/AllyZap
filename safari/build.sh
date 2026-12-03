@@ -141,6 +141,13 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APPEX/Contents/MacOS"
 cp "$OBJ/app" "$APP/Contents/MacOS/$APP_NAME"
 cp "$OBJ/extension" "$APPEX/Contents/MacOS/$EXT_NAME"
 iconutil -c icns "$OBJ/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
+# Jazyky aplikace (macos/App/<jazyk>.lproj) – podle nich je pozná App Store i macOS
+LANGS_XML=""
+for lproj in "$ROOT/macos/App/"*.lproj; do
+  [ -d "$lproj" ] || die "v macos/App chybí jazykové složky *.lproj"
+  ditto "$lproj" "$APP/Contents/Resources/$(basename "$lproj")"
+  LANGS_XML+=$'\t\t'"<string>$(basename "$lproj" .lproj)</string>"$'\n'
+done
 # Rozšíření pro Safari = složka Resources rozšíření (manifest.json v ní)
 ditto "$BUILD/web-extension" "$APPEX/Contents/Resources"
 
@@ -155,6 +162,9 @@ cat >"$APP/Contents/Info.plist" <<EOF
 	<string>en</string>
 	<key>CFBundleAllowMixedLocalizations</key>
 	<true/>
+	<key>CFBundleLocalizations</key>
+	<array>
+${LANGS_XML}	</array>
 	<key>CFBundleDisplayName</key>
 	<string>$APP_NAME</string>
 	<key>CFBundleExecutable</key>

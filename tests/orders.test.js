@@ -74,8 +74,11 @@ function shop(domainKey, { active = [], archive = [], details = {} } = {}) {
         return Array.isArray(value) ? { groups: [{ orders: value }] } : value;
       }
       if (path.startsWith("/archive?")) {
-        const value = reply(api.archive);
-        return Array.isArray(value) ? { value } : value;
+        // Pole objednávek se stránkuje podle offset / limit jako archiv Alzy
+        const query = new URL(url).searchParams;
+        const offset = Number(query.get("offset"));
+        const value = reply(api.archive, offset);
+        return Array.isArray(value) ? { value: value.slice(offset, offset + Number(query.get("limit"))) } : value;
       }
       const id = path.match(/^\/(\d+)\/$/)?.[1];
       if (!id || !Object.hasOwn(api.details, id)) throw new Error("HTTP 404");
@@ -281,10 +284,71 @@ test("AlzaOrders.sync: nenačtený detail, nenačtený archiv, cizí adresa deta
   assert.deepEqual(await run({ active: [order("alza_cz", 1001, 2)], archive: new Error("HTTP 500"), details }), kept);
   assert.deepEqual(await run({ archive: [order("alza_cz", 1001, 2), { ...order("alza_cz", 1002, 1), self: { href: "https://evil.example/api/1002/" } }], details }), kept);
   assert.deepEqual(await run({ archive: [order("alza_cz", 1001, 2), { ...order("alza_cz", 1002, 1), self: { href: "https://[" } }], details }), kept);
-  // Archiv plný objednávek ze lhůty (maxOrders) – starší z téže lhůty mohly zůstat za hranou
+  // Archiv delší než archiveMaxPages stránek plných objednávek ze lhůty – starší z téže lhůty zůstaly za hranou
   const full = { archive: [order("alza_cz", 1001, 2), order("alza_cz", 1002, 1)], details: { ...details, 1002: detail(1, []) } };
-  assert.deepEqual(await run(full, (orders) => (orders.maxOrders = 2)), kept);
+  assert.deepEqual(await run(full, (orders) => Object.assign(orders, { maxOrders: 2, archiveMaxPages: 1 })), kept);
+  assert.deepEqual(await run(full, (orders) => (orders.maxOrders = 2)), ["alza_cz_111", "alza_sk_444"]); // další stránka je prázdná = konec archivu
   assert.deepEqual(await run(full), ["alza_cz_111", "alza_sk_444"]); // pod hranou je načtení úplné
+});
+
+test("AlzaOrders.sync: archiv se čte po stránkách, dokud nedojde za začátek lhůty", async () => {
+  const archiveCalls = (api) => api.calls.filter((call) => call.startsWith("/archive?")).map((call) => Number(new URLSearchParams(call.split("?")[1]).get("offset")));
+  // 5 objednávek ve 30denní lhůtě (1–25 dní), za nimi 2 starší; stránka po dvou
+  const archive = [1, 6, 12, 18, 25, 40, 60].map((daysAgo, index) => order("alza_cz", 2001 + index, daysAgo));
+  const details = Object.fromEntries(archive.map((entry, index) => [entry.orderId, detail([1, 6, 12, 18, 25, 40, 60][index], [item(300 + index, "100 Kč/ks")])]));
+  const bought = (data) => Object.keys(data.alzaPurchases || {}).sort();
+  const start = (storage = {}) => {
+    const context = setup({ alzaSettings: { purchaseReturnDays: 30 }, ...storage });
+    context.AlzaOrders.maxOrders = 2;
+    return context;
+  };
+  {
+    // Třetí stránka (25 a 40 dní) už sahá za lhůtu – čtvrtá se nenačítá; starší objednávky se nehlídají
+    const { AlzaOrders, data } = start();
+    const api = shop("alza_cz", { archive, details });
+    await AlzaOrders.check(api.args());
+    assert.deepEqual(archiveCalls(api), [0, 2, 4]);
+    assert.deepEqual(bought(data), ["alza_cz_300", "alza_cz_301", "alza_cz_302", "alza_cz_303", "alza_cz_304"]);
+    assert.deepEqual(api.detailCalls(), ["/2001/", "/2002/", "/2003/", "/2004/", "/2005/"]);
+    assert.ok(Date.now() - data.alzaPurchasesSync.alza_cz < 5000, "načtení je úplné");
+  }
+  {
+    // Běžná 14denní lhůta: stačí první dvě stránky (druhá končí objednávkou starší než lhůta)
+    const { AlzaOrders, data } = start({ alzaSettings: {} });
+    const api = shop("alza_cz", { archive, details });
+    await AlzaOrders.check(api.args());
+    assert.deepEqual(archiveCalls(api), [0, 2]);
+    assert.deepEqual(bought(data), ["alza_cz_300", "alza_cz_301", "alza_cz_302"]);
+  }
+  {
+    // Archiv delší než archiveMaxPages stránek: načte se, co se vešlo, ale přehled není úplný – dřív načtený nákup
+    // ze lhůty, který v načtených objednávkách není, zůstává
+    const known = { alza_cz_999: { url: "https://www.alza.cz/zbozi-d999.htm", domain: "alza_cz", name: "Zboží 999", price: 50, boughtAt: Date.now() - 20 * DAY, returnUntil: Date.now() + 10 * DAY } };
+    const { AlzaOrders, data } = start({ alzaPurchases: known });
+    AlzaOrders.archiveMaxPages = 2;
+    const api = shop("alza_cz", { archive, details });
+    await AlzaOrders.check(api.args());
+    assert.deepEqual(archiveCalls(api), [0, 2]);
+    assert.deepEqual(bought(data), ["alza_cz_300", "alza_cz_301", "alza_cz_302", "alza_cz_303", "alza_cz_999"]);
+  }
+  {
+    // Druhá stránka se nenačetla: první se zpracuje, načtení není úplné a brzy se zopakuje (ne až za purchaseSyncHours)
+    const { AlzaCore, AlzaOrders, data } = start();
+    const api = shop("alza_cz", { archive: (offset) => (offset === 0 ? archive : new Error("HTTP 500")), details });
+    await AlzaOrders.check(api.args());
+    assert.deepEqual(archiveCalls(api), [0, 2]);
+    assert.deepEqual(bought(data), ["alza_cz_300", "alza_cz_301"]);
+    assert.ok(Date.now() - data.alzaPurchasesSync.alza_cz > (AlzaCore.purchaseSyncHours - 1) * 60 * 60 * 1000, "další úplné načtení dřív než za 6 hodin");
+  }
+  {
+    // Objednávka, která se mezi dvěma dotazy posunula na další stránku (nová v archivu), se započítá jednou
+    const { AlzaOrders, data } = start();
+    const shifted = [archive[0], archive[1], archive[1], archive[2], archive[5]];
+    const api = shop("alza_cz", { archive: shifted, details });
+    await AlzaOrders.check(api.args());
+    assert.deepEqual(api.detailCalls(), ["/2001/", "/2002/", "/2003/"]);
+    assert.equal(data.alzaPurchases.alza_cz_301.buys.length, 1);
+  }
 });
 
 test("AlzaOrders.sync: stejné zboží ve dvou objednávkách – nejnižší cena, čas nákupu k ní a nejpozdější lhůta", async () => {
@@ -382,8 +446,8 @@ test("AlzaOrders.sync: ceny v € a Ft (alza.sk, alza.hu)", async () => {
   );
   // Každá doména má svůj čas kontroly a otisk
   assert.deepEqual(Object.keys(data.alzaPurchasesSync).sort(), [
-    "alza_hu", "alza_hu:account", "alza_hu:accountAt", "alza_hu:accountBy", "alza_hu:mark", "alza_hu:probe",
-    "alza_sk", "alza_sk:account", "alza_sk:accountAt", "alza_sk:accountBy", "alza_sk:mark", "alza_sk:probe",
+    "alza_hu", "alza_hu:account", "alza_hu:accountAt", "alza_hu:accountBy", "alza_hu:days", "alza_hu:mark", "alza_hu:probe",
+    "alza_sk", "alza_sk:account", "alza_sk:accountAt", "alza_sk:accountBy", "alza_sk:days", "alza_sk:mark", "alza_sk:probe",
     "salt",
   ]);
 });

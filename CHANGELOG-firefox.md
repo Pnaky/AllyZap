@@ -1,5 +1,28 @@
 # Changelog – Firefox Add-ons
 
+## Nevydáno
+
+## 2026.12.3
+
+- Anglická verze Alzy: ceny nad 1 000 se čtou správně (čárka odděluje tisíce – „3,439,-“ se dřív uložilo jako 3,439 Kč); Moje nákupy se u postižených účtů načtou znovu, historie a minimum produktu se opraví při jeho další kontrole
+- Hlídání po nákupu: s delší lhůtou pro vrácení se archiv objednávek čte po stránkách, dokud nedojde za začátek lhůty (dřív jen 20 posledních objednávek – starší nákupy ve lhůtě se nehlídaly)
+- Hlídání po nákupu: lhůta pro vrácení v nastavení – 14 dní, 30 dní (Alza Premium) nebo vlastní (1–90 dní); po změně se lhůta načtených nákupů hned přepočítá a starší objednávky se načtou
+- Opravy z auditu 2026-11-20: graf historie – pás „nesledováno“ je pod čarami a popisky Min / Max / Cíl (už je nezakrývá), malý graf v kartě produktu čáru v nesledované době přeruší, „Změn“ nepočítá návrat po pauze, krátká pauza v hodinách
+- Skrytá značka platí stejně na stránce s filtrem Značka i bez něj; značka zařízení v názvu příslušenství (na mobil Samsung, pro Apple) se nebere jako výrobce
+- Hlídání z dlaždice: uloží i výchozí cenu, čistý název bez reklamního dovětku a správnou fotku; produkt hlídaný po nákupu má jeden zvoneček; hlídaný samostatně i v seznamu jde zvonečkem vypnout; zvoneček i u položky seznamu bez ceny
+- Průvodce: výběr hlavní Alzy bez log (doména, země, měna) – stránky rozšíření nenačítají nic ze sítě
+- Přístupnost: fokus klávesnice zůstává po kliknutí na zvoneček a Znovu ukazovat, řazení tabulek klávesnicí, přesnější názvy pro čtečky; titulek stránky rozšíření podle pohledu i v jiném jazyce
+- Kontrola na pozadí: odstranění inline handlerů přepsáno na jeden průchod (nezasekne se na neobvyklé stránce, skripty nemění); neprodávaný produkt nenechá v záznamu starou cenu jiného stavu
+- Zásady ochrany soukromí a nápověda upřesněny (co zůstane po Smazat všechna data, srovnávače cen, Nahlásit chybu, oprávnění); nápověda jmenuje záložku Skryté ve výpisech
+- Odkaz Ohodnotit rozšíření v nastavení (vlevo dole) a prosba o hodnocení na stránce Co je nového (v Safari jen odkaz v nastavení)
+- Zvoneček u položek seznamu: ukazuje hlídání (samostatně, jiný seznam, po nákupu), klikem zapne / vypne
+- Výpisy kategorií a vyhledávání: zvoneček hlídání (klikem zapne / vypne) a cílová cena přímo na dlaždici
+- Filtr kategorie Jen hlídané
+- Výpisy: prohlédnuto jen jako ikona s datem, tlačítka zarovnaná vlevo
+- Lišty AllyZap nad výpisem s odstupem od krajů
+- Kontrola cen na pozadí bez hlášení porušení CSP (inline handlery stránky Alzy se před rozborem odstraní)
+- Nápověda: rada k nechodícím notifikacím odkazuje na tlačítko Vyzkoušet notifikace, které radí podle prohlížeče a systému
+
 ## 2026.11.16
 
 - Popup: tlačítko Co je nového jen do přečtení novinek a bez prázdného řádku se šipkou, když nejsou žádné kódy ani poukazy

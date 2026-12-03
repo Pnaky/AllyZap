@@ -93,6 +93,7 @@ const REFERENCED_LABELS = [
   "energyCost",
   "saveBrowsing",
   "watchPurchases",
+  "purchaseReturnDays",
   "remindCashback",
   "ownedItems",
   "remindWarranty",
@@ -106,7 +107,12 @@ const REFERENCED_LABELS = [
   "reportBug",
   "tabLists",
   "tabOwned",
+  "tabCodes",
+  "tabHidden",
   "tabData",
+  // Odkazy dole v bočním panelu
+  "rateLink",
+  "newsLink",
 ];
 const bareLabel = (text) => text.replace(/^[^\p{L}]+|…$/gu, "").trim();
 

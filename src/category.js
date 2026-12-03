@@ -3,7 +3,8 @@
 //    všechny (akce, Black Friday) – AlzaPlus+ ani slevový kód do ní nezahrne, ani když členovi AlzaPlus+ ukáže
 //    jeho cenu jako hlavní. Před Alzinu cenu za jednotku doplní přepočet z nejnižší ceny v boxu produktu
 //    a v liště řazení podle skutečné ceny.
-// 2) Filtr slev (volba categoryDiscountFilter, všechny výpisy): „Sleva aspoň X %“, „Jen s kupónem“ a „S množstevní slevou“ –
+// 2) Filtr slev (volba categoryDiscountFilter, všechny výpisy): „Sleva aspoň X %“, „Jen s kupónem“, „S množstevní slevou“
+//    a „Jen hlídané“ (atribut z listing-memory.js) –
 //    sleva z nejnižší ceny k zaplacení proti obvyklé ceně z historie, jinak proti přeškrtnuté ceně
 //    (AlzaCore.getListingDiscount). Nevyhovující produkty jen skryje, DOM Alzy zůstává.
 // Řazení nejdřív načte výpis (Alzino "24 dalších…", po dávkách ~500); filtr sám jen výpis do autoLoadMaxItems
@@ -46,6 +47,9 @@ const AlzaUnitPrice = {
   // Produkt nebo značka skrytá uživatelem (paměť prohlížení – listing-memory.js ho nastavuje a po změně volá
   // scheduleUpdate): do počtů filtru, do „Seřazeno N“ ani mezi kandidáty „Spočítat provoz“ se nepočítá
   memoryHiddenAttribute: "data-alza-price-tracker-memory-hidden",
+  // Hlídaný produkt (samostatně, v hlídaném seznamu, po nákupu, s cílovou cenou) – nastavuje listing-memory.js stejně
+  // jako skrytí; filtr „Jen hlídané“ ho čte
+  watchedAttribute: "data-alza-price-tracker-watched",
 
   translations: {
     cz: {
@@ -88,6 +92,8 @@ const AlzaUnitPrice = {
       couponOnlyHint: "Jen produkty s cenou s AlzaPlus+ nebo se slevovým kódem",
       bulkOnly: "S množstevní slevou",
       bulkOnlyHint: "Jen produkty s množstevní slevou Alzy „Kup víc, zaplať míň“ – při více kusech je kus levnější",
+      watchedOnly: "Jen hlídané",
+      watchedOnlyHint: "Jen produkty, které hlídáte – samostatně, v hlídaném seznamu, po nákupu nebo s cílovou cenou",
       filterStatus: "Vyhovuje {0} z {1}",
       filterPartial: "Vyhovuje {0} z {1} načtených (výpis má {2})",
       filterPartialUnknown: "Vyhovuje {0} z {1} načtených (výpis pokračuje)",
@@ -138,6 +144,8 @@ const AlzaUnitPrice = {
       couponOnlyHint: "Len produkty s cenou s AlzaPlus+ alebo so zľavovým kódom",
       bulkOnly: "S množstevnou zľavou",
       bulkOnlyHint: "Len produkty s množstevnou zľavou Alzy „Kúp viac, zaplať menej“ – pri viacerých kusoch je kus lacnejší",
+      watchedOnly: "Len sledované",
+      watchedOnlyHint: "Len produkty, ktoré sledujete – samostatne, v sledovanom zozname, po nákupe alebo s cieľovou cenou",
       filterStatus: "Vyhovuje {0} z {1}",
       filterPartial: "Vyhovuje {0} z {1} načítaných (výpis má {2})",
       filterPartialUnknown: "Vyhovuje {0} z {1} načítaných (výpis pokračuje)",
@@ -188,6 +196,8 @@ const AlzaUnitPrice = {
       couponOnlyHint: "Csak AlzaPlus+ vagy kuponkódos árral rendelkező termékek",
       bulkOnly: "Mennyiségi kedvezménnyel",
       bulkOnlyHint: "Csak az Alza mennyiségi kedvezményével kínált termékek – több darabnál olcsóbb a darabár",
+      watchedOnly: "Csak figyeltek",
+      watchedOnlyHint: "Csak a figyelt termékek – külön, figyelt listában, vásárlás után vagy célárral",
       filterStatus: "{0} / {1} megfelel",
       filterPartial: "{0} / {1} betöltött megfelel (a lista {2} tételes)",
       filterPartialUnknown: "{0} / {1} betöltött megfelel (a lista folytatódik)",
@@ -238,6 +248,8 @@ const AlzaUnitPrice = {
       couponOnlyHint: "Only products with an AlzaPlus+ or discount code price",
       bulkOnly: "Volume discount",
       bulkOnlyHint: "Only products with an Alza volume discount – more pieces, lower price per piece",
+      watchedOnly: "Watched only",
+      watchedOnlyHint: "Only products you watch – on their own, in a watched list, after purchase or with a target price",
       filterStatus: "{0} of {1} match",
       filterPartial: "{0} of {1} loaded match (the listing has {2})",
       filterPartialUnknown: "{0} of {1} loaded match (the listing continues)",
@@ -268,7 +280,7 @@ const AlzaUnitPrice = {
     energyCandidates: new WeakMap(), // Box produktu → { href, text, candidate, url } – výpočet z názvu a popisku jednou (getEnergyCandidates)
     load: { loading: false, failed: false, autoAnchor: null }, // Načítání celého výpisu (řazení i filtr)
     sort: { active: false, anchor: null }, // anchor = box z řazeného výpisu
-    filter: { min: 0, coupon: false, bulk: false }, // Filtr slev: aspoň min %, jen s kupónem, jen s množstevní slevou
+    filter: { min: 0, coupon: false, bulk: false, watched: false }, // Filtr: aspoň min % slevy, jen s kupónem, jen s množstevní slevou, jen hlídané
     filterCounts: null, // { shown, total } posledního průchodu filtru (stav v liště)
     histories: new Map(), // Klíč produktu → historie (getPriceChangeHistory) pro obvyklou cenu; null = načítá se / není
     discounts: new WeakMap(), // Box produktu → { signature, history, discount, quantity } posledního výpočtu (getItemDiscount)
@@ -337,7 +349,7 @@ const AlzaUnitPrice = {
       state.rendered = new WeakMap();
     }
     if (state.discountEnabled && !discountEnabled) {
-      Object.assign(state.filter, { min: 0, coupon: false, bulk: false });
+      Object.assign(state.filter, { min: 0, coupon: false, bulk: false, watched: false });
       this.clearFilter();
     }
     state.unitEnabled = Boolean(unitEnabled);
@@ -740,7 +752,7 @@ const AlzaUnitPrice = {
 
   isFilterActive() {
     const { filter } = this.state;
-    return this.state.discountEnabled && (filter.min > 0 || filter.coupon || filter.bulk);
+    return this.state.discountEnabled && (filter.min > 0 || filter.coupon || filter.bulk || filter.watched);
   },
 
   // Změna filtru slev – zapnutí filtru načte celý výpis, ať vybírá ze všech produktů. Další změny už nenačítají
@@ -860,7 +872,7 @@ const AlzaUnitPrice = {
       this.state.filterCounts = null;
       return;
     }
-    const { min, coupon, bulk } = this.state.filter;
+    const { min, coupon, bulk, watched } = this.state.filter;
     const items = this.getListItems();
     const keys = items.map((item) => this.getItemProductKey(item));
     this.loadHistories(keys).catch((error) => console.error("AllyZap – historie pro filtr slev:", error));
@@ -870,7 +882,7 @@ const AlzaUnitPrice = {
       const { discount, quantity } = this.getItemDiscount(item, keys[index]);
       // Jen „S množstevní slevou“ slevu nevyžaduje; sleva a kupón ano
       const discountOk = (min === 0 && !coupon) || (Boolean(discount) && discount.percent >= min && (!coupon || discount.coupon));
-      const matches = discountOk && (!bulk || quantity);
+      const matches = discountOk && (!bulk || quantity) && (!watched || item.hasAttribute(this.watchedAttribute));
       // Produkt skrytý uživatelem se do „Vyhovuje X z Y“ nepočítá – atribut filtru ale dostane taky, ať ho
       // „Zobrazit skryté“ neukáže, když filtru nevyhovuje
       if (!item.hasAttribute(this.memoryHiddenAttribute)) {
@@ -943,7 +955,7 @@ const AlzaUnitPrice = {
     });
     select.addEventListener("change", () => this.setFilter({ min: Number(select.value) }));
     label.append(labelText, select);
-    // „Jen s kupónem“ a „S množstevní slevou“ jako zaškrtávátka filtrů Alzy (čtvereček 18 px), ne tlačítka
+    // „Jen s kupónem“, „S množstevní slevou“ a „Jen hlídané“ jako zaškrtávátka filtrů Alzy (čtvereček 18 px), ne tlačítka
     const createCheck = (name, key) => {
       const check = document.createElement("label");
       check.className = `alza-price-tracker-check alza-price-tracker-unit-toolbar-${name}`;
@@ -953,7 +965,7 @@ const AlzaUnitPrice = {
       check.append(input, document.createElement("span"));
       return check;
     };
-    discount.append(label, createCheck("coupon", "coupon"), createCheck("bulk", "bulk"));
+    discount.append(label, createCheck("coupon", "coupon"), createCheck("bulk", "bulk"), createCheck("watched", "watched"));
 
     toolbar.append(AlzaCore.createToolbarLogo(document), button, discount, status, more);
     // Odkazy na prvky – při umístění do Alzy (záložka řazení, levý panel) nejsou v liště
@@ -1149,7 +1161,7 @@ const AlzaUnitPrice = {
     // Nápověda na popisku (má naši třídu) – kartu tooltipu (price-card.js) pak ukáže popisek i rozbalovací seznam
     label.title = this.translate("discountHint");
     select.disabled = loading;
-    [["coupon", "couponOnly"], ["bulk", "bulkOnly"]].forEach(([key, text]) => {
+    [["coupon", "couponOnly"], ["bulk", "bulkOnly"], ["watched", "watchedOnly"]].forEach(([key, text]) => {
       const check = discount.querySelector(`.alza-price-tracker-unit-toolbar-${key}`);
       const input = check.querySelector("input");
       this.setText(check.querySelector("span"), this.translate(text));

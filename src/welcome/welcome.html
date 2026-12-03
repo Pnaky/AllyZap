@@ -179,7 +179,7 @@
       .domain {
         flex-direction: column;
         justify-content: center;
-        gap: 6px;
+        gap: 2px;
         min-height: 78px;
         border: 2px solid var(--line);
         border-radius: 12px;
@@ -188,22 +188,15 @@
         font-size: 13px;
       }
 
-      .domain img {
-        height: 26px;
-        max-width: 120px;
+      /* Doména, země a měna – bez loga Alzy (cizí značka) a bez načítání obrázků z jejího webu */
+      .domain-name {
+        color: var(--navy);
+        font-size: 18px;
+        font-weight: 700;
       }
 
-      /* Název jen místo loga, které se nenačetlo */
-      .domain img.broken {
-        display: none;
-      }
-
-      .domain img:not(.broken) + span {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip: rect(0 0 0 0);
+      .domain-sub {
+        font-size: 12.5px;
       }
 
       .domain[aria-checked="true"] {
@@ -446,6 +439,45 @@
         font-size: 14px;
       }
 
+      /* Novinky: prosba o hodnocení pod odrážkami – nenápadný box, hvězda v barvě hodnocení */
+      .rate {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin: 22px 0 0;
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fafbfc;
+      }
+
+      .rate-star {
+        display: flex;
+        flex: none;
+      }
+
+      .rate .alza-price-tracker-icon {
+        width: 22px;
+        height: 22px;
+        margin: 0;
+        color: #f5a400;
+      }
+
+      .rate p {
+        flex: 1;
+        margin: 0;
+        color: #444;
+        font-size: 14px;
+      }
+
+      .rate b {
+        color: var(--text);
+      }
+
+      .rate .button {
+        white-space: nowrap;
+      }
+
       #newsSettings h2 {
         margin-top: 24px;
       }
@@ -649,9 +681,9 @@
           <h2 tabindex="-1" data-w="checkTitle"></h2>
           <div class="pick-title" id="pickTitle" data-w="pickTitle"></div>
           <div class="domains" role="radiogroup" aria-labelledby="pickTitle">
-            <button type="button" class="domain" role="radio" data-domain="alza_cz"><img src="https://cdn.alza.cz/images/web-static/eshop-logos/alza_cz.svg" alt="" /><span>alza.cz</span></button>
-            <button type="button" class="domain" role="radio" data-domain="alza_sk"><img src="https://cdn.alza.sk/images/web-static/eshop-logos/alza_sk.svg" alt="" /><span>alza.sk</span></button>
-            <button type="button" class="domain" role="radio" data-domain="alza_hu"><img src="https://cdn.alza.hu/images/web-static/eshop-logos/alza_hu.svg" alt="" /><span>alza.hu</span></button>
+            <button type="button" class="domain" role="radio" data-domain="alza_cz"><span class="domain-name">alza.cz</span><span class="domain-sub" data-w="pickCountryCz"></span></button>
+            <button type="button" class="domain" role="radio" data-domain="alza_sk"><span class="domain-name">alza.sk</span><span class="domain-sub" data-w="pickCountrySk"></span></button>
+            <button type="button" class="domain" role="radio" data-domain="alza_hu"><span class="domain-name">alza.hu</span><span class="domain-sub" data-w="pickCountryHu"></span></button>
           </div>
           <p class="option-help" data-w="pickHelp"></p>
           <p class="lead" data-w="checkLead" style="margin-top: 22px"></p>
@@ -855,6 +887,13 @@
           <h1 tabindex="-1" data-w="newsTitle"></h1>
           <p class="lead" id="newsLead"></p>
           <div id="newsReleases"></div>
+          <!-- Prosba o hodnocení v obchodě podle prohlížeče (AlzaCore.getReviewStore, welcome.js renderNewsTexts).
+               Skrytá, dokud ji skript neukáže – ve verzi pro Mac App Store zůstane skrytá (pravidlo 5.6.1) -->
+          <div class="rate" id="newsRate" hidden>
+            <span class="rate-star"></span>
+            <p><b data-w="newsRateTitle"></b> <span id="newsRateText"></span></p>
+            <a class="button" id="newsRateLink" target="_blank" rel="noopener" data-w="newsRateButton"></a>
+          </div>
           <div id="newsSettings" hidden>
             <h2 data-w="newsSettingsTitle"></h2>
             <p class="option-help" data-w="newsSettingsLead"></p>

@@ -44,6 +44,12 @@ def main():
     for name in ("SafariWebExtensionHandler.swift", "Extension.entitlements"):
         shutil.copy2(safari / "macos/Extension" / name, out / "Extension" / name)
     shutil.copy2(safari / "macos/Shared/AlzaNotifications.swift", out / "Shared/AlzaNotifications.swift")
+    # Jazyky aplikace – App Store je pozná podle složek *.lproj v aplikaci (název a copyright v InfoPlist.strings)
+    for lproj in sorted((safari / "macos/App").glob("*.lproj")):
+        shutil.copytree(lproj, out / "App" / lproj.name)
+    languages = sorted(path.stem for path in (out / "App").glob("*.lproj"))
+    if not languages:
+        fail("v macos/App chybí jazykové složky *.lproj")
     # Soubory rozšíření (prepare.py) = Resources rozšíření
     shutil.copytree(web, out / "Extension/Resources")
     resources = sorted(item.name for item in (out / "Extension/Resources").iterdir() if not item.name.startswith("."))
@@ -76,6 +82,7 @@ def main():
     app_plist = {
         **common,
         "CFBundleAllowMixedLocalizations": True,
+        "CFBundleLocalizations": languages,
         "CFBundleDisplayName": APP_NAME,
         "CFBundleName": APP_NAME,
         "CFBundlePackageType": "APPL",
@@ -121,7 +128,7 @@ def main():
     project = {
         "default-configuration": "Release",
         "configurations": ["Debug", "Release"],
-        "localizations": {"development": "en", "supported": ["Base"]},
+        "localizations": {"development": "en", "supported": ["Base", *languages]},
         "files": [
             {
                 "kind": "group",
@@ -131,6 +138,12 @@ def main():
                     {"path": "AppDelegate.swift", "target-membership": [f"{APP_NAME}/compile-sources"]},
                     {"path": "MainWindowController.swift", "target-membership": [f"{APP_NAME}/compile-sources"]},
                     {"path": "Assets.xcassets", "target-membership": [f"{APP_NAME}/resources"]},
+                    {
+                        "kind": "variant-group",
+                        "name": "InfoPlist.strings",
+                        "target-membership": [f"{APP_NAME}/resources"],
+                        "children": [{"path": f"{language}.lproj/InfoPlist.strings"} for language in languages],
+                    },
                     {"path": "Info.plist"},
                     {"path": "App.entitlements"},
                 ],

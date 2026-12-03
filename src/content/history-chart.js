@@ -70,6 +70,11 @@ Object.assign(AlzaPriceTracker, {
     hatch.appendChild(this.createSvgEl("line", { x1: 0, y1: 0, x2: 0, y2: 7, class: "alza-price-tracker-history-gap-hatch" }));
     defs.appendChild(hatch);
     svg.appendChild(defs);
+    // Pásy „nesledováno“ mají vlastní vrstvu hned nad pozadím – pod mřížkou, milníky (Min / Max / Cíl) i daty.
+    // Neprůhledný pás nad nimi zakryl čáry milníků i jejich popisky: díra bývá hned u levého okraje (produkt
+    // viděný jednou při procházení, pak hlídaný), kde popisky jsou
+    const gapLayer = this.createSvgEl("g", { "clip-path": `url(#${clipId})` });
+    svg.appendChild(gapLayer);
 
     // Osa Y – mřížka a popisky
     const axisDigits = step < 1 ? 2 : 0;
@@ -190,6 +195,7 @@ Object.assign(AlzaPriceTracker, {
     const render = () => {
       xAxis.textContent = "";
       data.textContent = "";
+      gapLayer.textContent = "";
 
       // Osa X – 5 popisků, u krátkého úseku i s časem
       const dateFormat =
@@ -204,9 +210,10 @@ Object.assign(AlzaPriceTracker, {
         xAxis.appendChild(label);
       }
 
-      // Díry ve sledování – šrafovaný pás přes celou výšku grafu; popisek uprostřed viditelné části, když se vejde
+      // Díry ve sledování – šrafovaný pás přes celou výšku grafu (vrstva pod milníky); popisek uprostřed viditelné
+      // části, když se vejde
       gaps.forEach(({ from, to }) => {
-        data.appendChild(
+        gapLayer.appendChild(
           this.createSvgEl("rect", { x: x(from), y: m.t, width: x(to) - x(from), height: bandY + bandH - m.t, fill: `url(#${hatchId})`, class: "alza-price-tracker-history-gap" })
         );
         const left = Math.max(x(from), m.l);
@@ -214,7 +221,7 @@ Object.assign(AlzaPriceTracker, {
         if (right - left < 96) return;
         const label = this.createSvgEl("text", { x: (left + right) / 2, y: m.t + 14, "text-anchor": "middle", class: "alza-price-tracker-history-gap-label" });
         label.textContent = this.translate("historyGapLabel");
-        data.appendChild(label);
+        gapLayer.appendChild(label);
       });
 
       // Pás dostupnosti pod grafem – jen po dobu, kdy záznam platí (AlzaCore.getEntryEnd)
@@ -475,9 +482,13 @@ Object.assign(AlzaPriceTracker, {
 
       const gap = gaps.find(({ index }) => index === i - 1);
       if (gap) {
-        const days = Math.round((gap.to - gap.from) / AlzaCore.dayMs);
+        // Délka díry v celých dnech, pod jeden den v celých hodinách (zaokrouhlení dělalo z 12–36 hodin „1 den“);
+        // pod hodinu bez délky – časy od–do jsou hned vedle
+        const days = Math.floor((gap.to - gap.from) / AlzaCore.dayMs);
+        const hours = Math.floor((gap.to - gap.from) / (60 * 60 * 1000));
+        const length = days >= 1 ? this.formatDays(days) : hours >= 1 ? `${hours} h` : "";
         const range = this.translate("historyGapRow", this.formatDateTime(gap.from), this.formatDateTime(gap.to));
-        const gapCell = this.createEl("td", null, days >= 1 ? `${range} (${this.formatDays(days)})` : range);
+        const gapCell = this.createEl("td", null, length ? `${range} (${length})` : range);
         gapCell.colSpan = types.length + 3;
         const gapRow = tbody.insertRow();
         gapRow.className = "alza-price-tracker-history-gap-row";

@@ -188,6 +188,7 @@ const OptionsData = (() => {
     energyCyclesPerWeek: { min: 1, max: 21, integer: true },
     energyHoursPerDay: { min: 0.5, max: 24 },
     monthlyBudget: { min: 0, max: 100000000, integer: true },
+    purchaseReturnDays: { ...AlzaCore.purchaseReturnRange, integer: true }, // Lhůta pro vrácení (dny)
   };
 
   // Hodnota jedné volby z importu / formuláře, nebo undefined (neznámá volba, špatný typ, mimo rozsah)

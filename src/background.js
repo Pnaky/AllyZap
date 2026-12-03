@@ -125,13 +125,17 @@ function scheduleAlarm(options) {
 // Kód na nejvyšší úrovni běží při každém startu workeru – i po instalaci a spuštění prohlížeče
 scheduleAlarm();
 
-// Změna frekvence nebo času kontroly v nastavení
+// Změna frekvence nebo času kontroly v nastavení; změna lhůty pro vrácení přepočítá lhůtu u načtených nákupů
 chrome.storage.onChanged.addListener((changes, area) => {
   const change = changes[AlzaCore.storageKeys.settings];
   if (area !== "local" || !change) return;
   const before = { ...AlzaCore.defaultSettings, ...change.oldValue };
   const after = { ...AlzaCore.defaultSettings, ...change.newValue };
   if (before.checkSchedule !== after.checkSchedule || before.checkTime !== after.checkTime) scheduleAlarm({ reset: true });
+  const days = AlzaCore.getPurchaseReturnDays(after);
+  if (AlzaCore.getPurchaseReturnDays(before) !== days) {
+    AlzaStore.run({ type: "setPurchaseReturnDays", days }).catch((error) => console.error("Lhůtu pro vrácení se nepodařilo přepočítat:", error));
+  }
 });
 
 // Po instalaci průvodce nastavením (ověření přihlášení a DPH, hlídání, notifikace); nápověda je odkaz z něj.
@@ -1303,6 +1307,9 @@ async function checkProduct(product, force, targets, targetUpdates) {
   if (!hasPrices && availability === null) return { problem: AlzaCore.translate(textLang, "notifyProblemNoData") };
 
   const snapshot = AlzaCore.toPriceMap(result.prices);
+  // Ceny uložené z anglické verze Alzy jako tisíciny – porovnávat s opravenými, jinak by oprava vypadala jako
+  // zdražení o 99 900 % (uloženou historii opraví appendHistory)
+  AlzaCore.repairThousandsHistory(before, snapshot);
   // Produkt hlídaný jen kvůli nákupu: historie se zapíše, ale ohlásí se jen zlevnění pod nákupní cenu (checkPurchase)
   const changes = product.purchaseOnly ? [] : describeChanges(last, snapshot, availability, { ...product, discountCode: result.prices?.discount?.code || null });
   const target = checkTarget(product, snapshot, targets, targetUpdates);

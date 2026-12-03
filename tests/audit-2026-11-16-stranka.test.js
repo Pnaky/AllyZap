@@ -229,8 +229,10 @@ test("č. 9 – Nahlásit chybu začerňuje dřív, než zprávu přepíše na j
 
 test("č. 22 – nejnovější vydání má odrážky ve 4 jazycích a novou volbu připomínky poukazů", () => {
   const { AlzaCore } = loadCore();
-  const [newest, previous] = AlzaCore.releases;
-  assert.ok(AlzaCore.compareVersions(newest.version, "2026.11.12") > 0, "záznam pro vydání po 2026.11.12");
+  // Vydání 2026.11.16 (tehdy chystané) – novější vydání jsou před ním
+  const index = AlzaCore.releases.findIndex(({ version }) => version === "2026.11.16");
+  assert.ok(index >= 0, "záznam pro vydání 2026.11.16");
+  const [newest, previous] = AlzaCore.releases.slice(index);
   assert.equal(previous.version, "2026.11.12");
   assert.ok(plain(newest.settings).includes("remindVouchers"), "nová volba remindVouchers je v settings");
   assert.equal(AlzaCore.defaultSettings.remindVouchers, true);

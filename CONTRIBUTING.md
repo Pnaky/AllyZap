@@ -14,7 +14,7 @@ Projekt vyvíjím společně s [Claude Code](https://claude.com/claude-code), vi
 
 Pravidla:
 
-- **Jeden kód pro Chrome i Firefox.** Každou změnu vyzkoušejte v obou prohlížečích. Kód jen pro jeden prohlížeč patří do `src/chrome/` nebo `src/firefox/`.
+- **Jeden kód pro Chrome, Firefox, Microsoft Edge i Safari.** Každou změnu vyzkoušejte aspoň v Chrome a Firefoxu (Edge je Chromium a běží v něm stejný kód jako v Chrome; do Edge Add-ons jde vlastní balíček, který se liší jen odkazem Ohodnotit). Kód jen pro jeden prohlížeč patří do `src/chrome/` nebo `src/firefox/`, vrstva pro Safari (macOS aplikace a náhrady API) do `safari/` – testy Safari vrstvy běží na Macu (`safari/tests/run.sh`).
 - **Testy:** `node --test "tests/*.test.js"` (stačí Node.js) musí projít – bez přeskočených (`skip`, `todo`) testů. Ke změně v jádře (`src/shared/`) přidejte test, k opravě chyby test, který ji zachytí.
 - **ESLint:** `npx eslint@10 .` musí projít bez chyb (`eslint.config.mjs` hlídá jen chyby – nedefinované názvy, nedosažitelný kód, HTML z řetězce, `eval` –, ne styl).
 - **Překlady:** texty jsou ve čtyřech jazycích (cs, sk, hu, en). Nový text doplňte do všech, testy hlídají, že žádný nechybí.

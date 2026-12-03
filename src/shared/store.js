@@ -199,6 +199,38 @@ const AlzaStore = {
       });
       return repaired;
     },
+    // Moje nákupy s částkami z anglické verze Alzy (parsePrice četl „4,108 Kč“ jako 4,108 Kč – do 2026.12.3): na
+    // takové doméně se archiv načte znovu celý (částky objednávek – přehled výdajů) a detaily objednávek z doby
+    // ownedDetailMonths také (cena kusu) – dv = 1 je zařadí do fronty detailů (AlzaCore.getOwnedDetailQueue)
+    "ownedThousands-2026-12"(all, updates) {
+      const { owned: ownedKey, ownedOrders: ordersKey, ownedSync: syncKey } = AlzaCore.storageKeys;
+      const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
+      const owned = isObject(all[ownedKey]) ? all[ownedKey] : {};
+      const domains = AlzaCore.getThousandsMisreadOwnedDomains(owned, isObject(all[ordersKey]) ? all[ordersKey] : {});
+      if (domains.length === 0) return 0;
+      const fixedOwned = structuredClone(owned);
+      let queued = 0;
+      Object.values(fixedOwned).forEach((product) => {
+        if (!domains.includes(product?.domain) || !Array.isArray(product.buys)) return;
+        product.buys.forEach((buy) => {
+          if (!buy?.at) return;
+          // Cena kusu na tři desetinná místa je tisícina jistě – hned (nákupy starší než ownedDetailMonths se znovu
+          // nenačtou); kulatou („1,000“ = 1) opraví až nové načtení detailu
+          if (typeof buy.p === "number" && buy.p < 1000 && Math.abs(buy.p * 100 - Math.round(buy.p * 100)) > 1e-6) buy.p = Math.round(buy.p * 1000 * 100) / 100;
+          buy.dv = 1;
+          queued++;
+        });
+      });
+      updates[ownedKey] = fixedOwned;
+      if (isObject(all[syncKey])) {
+        const sync = structuredClone(all[syncKey]);
+        domains.forEach((domain) => {
+          if (isObject(sync[domain]) && sync[domain].at) sync[domain] = { ...sync[domain], done: false, offset: 0 };
+        });
+        updates[syncKey] = sync;
+      }
+      return queued + domains.length;
+    },
   },
 
   async runCleanups() {
@@ -233,6 +265,9 @@ const AlzaStore = {
       Object.entries(records).forEach(([url, incoming]) => {
         const key = keys[url];
         const current = updates[key] || stored[key];
+        // Ceny uložené z anglické verze Alzy jako tisíciny (AlzaCore.repairThousandsRecord) – opravit dřív, než se
+        // z nich spočítá šipka změny a minimum
+        if (current && typeof current === "object") AlzaCore.repairThousandsRecord(current, incoming);
         const before = current ? structuredClone(current) : null;
         const record = AlzaCore.mergePriceRecord(current ? structuredClone(current) : {}, incoming || {}, listId, now);
         record.url = current?.url || url;
@@ -254,13 +289,18 @@ const AlzaStore = {
       const key = AlzaCore.getHistoryKey(domain, url);
       const { [key]: stored } = await chrome.storage.local.get(key);
       const entries = AlzaCore.normalizeHistory(stored, lang);
-      AlzaCore.appendHistory(entries, prices, availability, previousRecord, { now, name });
+      // Tisíciny z anglické verze Alzy (AlzaCore.repairThousandsHistory) – i v záznamu, na který naváže první záznam historie
+      AlzaCore.repairThousandsHistory(entries, prices);
+      const seed = previousRecord && typeof previousRecord === "object" ? structuredClone(previousRecord) : previousRecord;
+      if (seed && typeof seed === "object") AlzaCore.repairThousandsRecord(seed, prices);
+      AlzaCore.appendHistory(entries, prices, availability, seed, { now, name });
       await chrome.storage.local.set({ [key]: entries });
       return entries;
     },
 
     // Produkty viděné při procházení (browsing.js): pozorování z výpisu do historie (jen products s prices)
-    // a záznam do přehledu procházených (storageKeys.browsed). products = [{ url, name, image, prices, availability }]
+    // a záznam do přehledu procházených (storageKeys.browsed). products = [{ url, name, image, prices, availability }];
+    // historyOnly = jen historie, bez přehledu (cena právě hlídaného produktu s vypnutým ukládáním při procházení)
     async recordBrowsing({ domain, lang, products, now = Date.now() }) {
       const browsedKey = AlzaCore.storageKeys.browsed;
       const historyKeys = products.filter((product) => product.prices).map((product) => AlzaCore.getHistoryKey(domain, product.url));
@@ -271,8 +311,10 @@ const AlzaStore = {
         if (product.prices) {
           const historyKey = AlzaCore.getHistoryKey(domain, product.url);
           const entries = updates[historyKey] || AlzaCore.normalizeHistory(data[historyKey], lang);
+          if (AlzaCore.repairThousandsHistory(entries, product.prices) > 0) updates[historyKey] = entries;
           if (AlzaCore.appendListingObservation(entries, product.prices, product.availability, { now, name: product.name })) updates[historyKey] = entries;
         }
+        if (product.historyOnly) return;
         const key = AlzaCore.getProductKey(domain, product.url);
         const previous = browsed[key] || {};
         browsed[key] = {
@@ -285,7 +327,8 @@ const AlzaStore = {
           ...((product.opened || previous.openedAt) && { openedAt: product.opened ? now : previous.openedAt }),
         };
       });
-      if (products.length > 0) await chrome.storage.local.set({ ...updates, [browsedKey]: browsed });
+      if (products.some((product) => !product.historyOnly)) updates[browsedKey] = browsed;
+      if (Object.keys(updates).length > 0) await chrome.storage.local.set(updates);
     },
 
     // Úprava objektu { klíč: položka } (cílové ceny, hlídané produkty a seznamy, procházené produkty):
@@ -438,6 +481,33 @@ const AlzaStore = {
       return changed ? "switched" : previous ? "same" : "first";
     },
 
+    // Lhůta pro vrácení se v nastavení změnila (volba purchaseReturnDays): konec lhůty u už načtených nákupů se hned
+    // přepočítá od času nákupu – s kratší lhůtou se do dalšího načtení objednávek nesmí hlásit zlevnění zboží, které
+    // už vrátit nejde. Nákupy po konci nové lhůty pryč (jako prošlé při načtení objednávek). Starší objednávky pro
+    // delší lhůtu doplní nejbližší úplné načtení (AlzaOrders.check – `<doména>:days`). Vrací počet změněných nákupů
+    async setPurchaseReturnDays({ days, now = Date.now() }) {
+      const key = AlzaCore.storageKeys.purchases;
+      const { [key]: stored } = await chrome.storage.local.get(key);
+      if (!stored || typeof stored !== "object" || Array.isArray(stored)) return 0;
+      const span = AlzaCore.getPurchaseReturnDays({ purchaseReturnDays: days }) * AlzaCore.dayMs;
+      let changed = 0;
+      Object.entries(stored).forEach(([entry, purchase]) => {
+        if (!purchase || typeof purchase !== "object") return;
+        // Každý nákup v buys má svou lhůtu; celková = od nejnovějšího nákupu (jako v AlzaOrders.sync)
+        const buys = Array.isArray(purchase.buys)
+          ? purchase.buys.map((buy) => (Number.isFinite(buy?.boughtAt) ? { ...buy, returnUntil: buy.boughtAt + span } : buy))
+          : purchase.buys;
+        const times = [purchase.boughtAt, purchase.lastBoughtAt, ...(Array.isArray(buys) ? buys.map((buy) => buy?.boughtAt) : [])].filter(Number.isFinite);
+        if (times.length === 0) return;
+        const returnUntil = Math.max(...times) + span;
+        changed++;
+        if (returnUntil <= now) delete stored[entry];
+        else stored[entry] = { ...purchase, returnUntil, ...(buys !== undefined && { buys }) };
+      });
+      if (changed > 0) await chrome.storage.local.set({ [key]: stored });
+      return changed;
+    },
+
     // Moje nákupy: na doméně je přihlášený jiný účet (tag = jeho otisk) než ten, kterému načtené nákupy patří
     // (ownedSync → account). Nákupy, objednávky a stav načítání domény se odloží pod otiskem dosavadního účtu
     // (storageKeys.ownedAccounts) a vrátí se dřív odložená data nového účtu – nebo doména začne prázdná a archiv se
@@ -566,7 +636,8 @@ const AlzaStore = {
       const { [priceKey]: record } = await chrome.storage.local.get(priceKey);
       if (!record || typeof record !== "object") return;
       const meta = { conditions: AlzaCore.sanitizeConditions(conditions), quantityTiers: AlzaCore.getQuantityTiers({ quantityTiers }) };
-      if (Object.entries(meta).every(([key, value]) => JSON.stringify(record[key] ?? null) === JSON.stringify(value))) return;
+      // Porovnání bez ohledu na pořadí klíčů (AlzaCore.isSameData) – jinak by stejné ceny v jiném pořadí byly „změna“
+      if (Object.entries(meta).every(([key, value]) => AlzaCore.isSameData(record[key] ?? null, value))) return;
       const next = { ...record };
       Object.entries(meta).forEach(([key, value]) => {
         if (value === null) delete next[key];

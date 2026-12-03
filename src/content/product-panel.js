@@ -1018,13 +1018,15 @@ Object.assign(AlzaPriceTracker, {
     return lines.join("\n");
   },
 
-  // Malý schodový graf nejnižší ceny k zaplacení (bez cashbacku a výkupu) s minimem a cílem – jen orientační, detail je v dialogu
+  // Malý schodový graf nejnižší ceny k zaplacení (bez cashbacku a výkupu) s minimem a cílem – jen orientační, detail je v dialogu.
+  // Cena platí jen po dobu, kdy byla sledovaná (AlzaCore.getEntryEnd): díra ve sledování čáru i výplň přeruší, stejně
+  // jako ve velkém grafu – jinak by cena viděná jednou před půl rokem vypadala jako půl roku platná
   createProductSparkline(entries, min, target) {
     const W = 560;
     const H = 110;
     const m = { l: 4, r: 4, t: 18, b: 18 };
     const points = entries
-      .map((entry, index) => ({ t: entry.t, end: entries[index + 1]?.t ?? entry.s, v: AlzaCore.getPlausiblePayNowPrice(entry.p) }))
+      .map((entry, index) => ({ t: entry.t, end: AlzaCore.getEntryEnd(entries, index), v: AlzaCore.getPlausiblePayNowPrice(entry.p) }))
       .filter((point) => point.v !== null);
     // Žádný záznam s cenou (poškozená data) – prázdný graf, ne pád celého panelu
     if (points.length === 0) return document.createElement("div");
@@ -1044,16 +1046,19 @@ Object.assign(AlzaPriceTracker, {
     const y = (v) => m.t + ((vMax + pad - v) / (vMax - vMin + 2 * pad)) * (H - m.t - m.b);
 
     const svg = this.createSvgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" });
-    const line = points.map((point, index) => `${index === 0 ? "M" : "L"}${x(point.t)},${y(point.v)}H${x(point.end)}`).join("");
+    // Souvislé úseky: další bod začíná později, než končí známá cena předchozího (díra ve sledování, záznam bez ceny)
+    const runs = [];
+    points.forEach((point, index) => {
+      if (index === 0 || point.t > points[index - 1].end) runs.push([]);
+      runs[runs.length - 1].push(point);
+    });
+    const runLine = (run) => run.map((point, index) => `${index === 0 ? "M" : "L"}${x(point.t)},${y(point.v)}H${x(point.end)}`).join("");
     const first = points[0];
     const last = points[points.length - 1];
-    svg.appendChild(
-      this.createSvgEl("path", {
-        d: `${line}V${H - m.b}H${x(first.t)}Z`,
-        class: "alza-price-tracker-product-spark-area",
-      })
+    runs.forEach((run) =>
+      svg.appendChild(this.createSvgEl("path", { d: `${runLine(run)}V${H - m.b}H${x(run[0].t)}Z`, class: "alza-price-tracker-product-spark-area" }))
     );
-    svg.appendChild(this.createSvgEl("path", { d: line, class: "alza-price-tracker-product-spark-line" }));
+    svg.appendChild(this.createSvgEl("path", { d: runs.map(runLine).join(""), class: "alza-price-tracker-product-spark-line" }));
 
     const addLevel = (value, color, label, anchorEnd) => {
       svg.appendChild(this.createSvgEl("line", { x1: m.l, x2: W - m.r, y1: y(value), y2: y(value), stroke: color, class: "alza-price-tracker-history-milestone" }));

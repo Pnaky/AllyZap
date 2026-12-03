@@ -15,6 +15,8 @@ const OPTIONS_TEXTS = {
     welcomeLinkTitle: "Průvodce nastavením – ověří přihlášení a ceny s DPH a provede hlídáním, výpisy kategorií a notifikacemi",
     newsLink: "Co je nového",
     newsLinkTitle: "Novinky posledního vydání a nové volby k nastavení",
+    rateLink: "Ohodnotit rozšíření",
+    rateLinkTitle: "Napište hodnocení v obchodě {0} – pomůžete ostatním rozšíření najít",
     version: "verze {0}",
 
     notifications: "Notifikace",
@@ -79,7 +81,14 @@ const OPTIONS_TEXTS = {
       "Koupíte-li zboží s cashbackem (peníze zpět od výrobce), rozšíření si ze stránky akce přečte lhůtu registrace. Upozorní vás, až půjde nákup zaregistrovat, a týden před koncem lhůty. Seznam najdete v okně rozšíření, kde ho tlačítkem Hotovo odškrtnete. Potřebuje hlídání ceny po nákupu (objednávky).",
     watchPurchases: "Hlídat cenu po nákupu",
     watchPurchasesTip:
-      "Rozšíření si z „Moje objednávky“ vezme zboží koupené za posledních 14 dní a hlídá jeho cenu. Když zlevní, upozorní vás – zboží koupené na internetu můžete do 14 dní vrátit a koupit znovu levněji. Objednávky se čtou jen ve vašem prohlížeči a nikam se neposílají.",
+      "Rozšíření si z „Moje objednávky“ vezme zboží koupené ve lhůtě pro vrácení (14 dní, s Alza Premium 30 – nastavíte níže) a hlídá jeho cenu. Když zlevní, upozorní vás – zboží pak můžete vrátit a koupit znovu levněji. Objednávky se čtou jen ve vašem prohlížeči a nikam se neposílají.",
+    purchaseReturnDays: "Lhůta pro vrácení",
+    purchaseReturnDaysTip:
+      "Jak dlouho po nákupu rozšíření hlídá cenu koupeného zboží. Zboží koupené na internetu jde vrátit do 14 dní, členové Alza Premium mají 30 dní. Rozšíření počítá lhůtu opatrně od objednávky – Alza až od převzetí. Po prodloužení lhůty se starší objednávky načtou při další kontrole.",
+    returnDays14: "14 dní (zákonná)",
+    returnDays30: "30 dní (Alza Premium)",
+    returnDaysCustom: "vlastní",
+    returnDaysUnit: "dní",
     ownedItems: "Moje nákupy – koupené zboží a záruky",
     ownedItemsTip:
       "Rozšíření si z archivu „Moje objednávky“ načte všechno, co jste na Alze koupili: přehled v záložce Moje nákupy (kdy, za kolik, dokdy jde zboží reklamovat) a výdaje po letech. Objednávky se čtou jen ve vašem prohlížeči a nikam se neposílají. Vypnutím se načítání zastaví; načtená data smažete v záložce Moje nákupy.",
@@ -173,6 +182,7 @@ const OPTIONS_TEXTS = {
     colHiddenAt: "Skryto",
     hiddenShow: "Znovu ukazovat",
     hiddenShowTitle: "Přestat skrývat ve výpisech: {0}",
+    hiddenShowLabel: "Znovu ukazovat: {0}",
     colCode: "Kód",
     colCodePrice: "Cena s kódem",
     colCodeSeen: "Naposledy viděno",
@@ -423,6 +433,8 @@ const OPTIONS_TEXTS = {
     welcomeLinkTitle: "Sprievodca nastavením – overí prihlásenie a ceny s DPH a prevedie sledovaním, výpismi kategórií a notifikáciami",
     newsLink: "Čo je nové",
     newsLinkTitle: "Novinky posledného vydania a nové voľby na nastavenie",
+    rateLink: "Ohodnotiť rozšírenie",
+    rateLinkTitle: "Napíšte hodnotenie v obchode {0} – pomôžete ostatným rozšírenie nájsť",
     version: "verzia {0}",
 
     notifications: "Notifikácie",
@@ -487,7 +499,14 @@ const OPTIONS_TEXTS = {
       "Keď kúpite tovar s cashbackom (peniaze späť od výrobcu), rozšírenie si zo stránky akcie prečíta lehotu registrácie. Upozorní vás, keď pôjde nákup zaregistrovať, a týždeň pred koncom lehoty. Zoznam nájdete v okne rozšírenia, kde ho tlačidlom Hotovo odškrtnete. Potrebuje sledovanie ceny po nákupe (objednávky).",
     watchPurchases: "Sledovať cenu po nákupe",
     watchPurchasesTip:
-      "Rozšírenie si z „Moje objednávky“ vezme tovar kúpený za posledných 14 dní a sleduje jeho cenu. Keď zlacnie, upozorní vás – tovar kúpený na internete môžete do 14 dní vrátiť a kúpiť znova lacnejšie. Objednávky sa čítajú len vo vašom prehliadači a nikam sa neposielajú.",
+      "Rozšírenie si z „Moje objednávky“ vezme tovar kúpený v lehote na vrátenie (14 dní, s Alza Premium 30 – nastavíte nižšie) a sleduje jeho cenu. Keď zlacnie, upozorní vás – tovar potom môžete vrátiť a kúpiť znova lacnejšie. Objednávky sa čítajú len vo vašom prehliadači a nikam sa neposielajú.",
+    purchaseReturnDays: "Lehota na vrátenie",
+    purchaseReturnDaysTip:
+      "Ako dlho po nákupe rozšírenie sleduje cenu kúpeného tovaru. Tovar kúpený na internete sa dá vrátiť do 14 dní, členovia Alza Premium majú 30 dní. Rozšírenie počíta lehotu opatrne od objednávky – Alza až od prevzatia. Po predĺžení lehoty sa staršie objednávky načítajú pri ďalšej kontrole.",
+    returnDays14: "14 dní (zákonná)",
+    returnDays30: "30 dní (Alza Premium)",
+    returnDaysCustom: "vlastná",
+    returnDaysUnit: "dní",
     ownedItems: "Moje nákupy – kúpený tovar a záruky",
     ownedItemsTip:
       "Rozšírenie si z archívu „Moje objednávky“ načíta všetko, čo ste na Alze kúpili: prehľad v záložke Moje nákupy (kedy, za koľko, dokedy sa dá tovar reklamovať) a výdavky po rokoch. Objednávky sa čítajú len vo vašom prehliadači a nikam sa neposielajú. Vypnutím sa načítavanie zastaví; načítané dáta zmažete v záložke Moje nákupy.",
@@ -581,6 +600,7 @@ const OPTIONS_TEXTS = {
     colHiddenAt: "Skryté",
     hiddenShow: "Znova ukazovať",
     hiddenShowTitle: "Prestať skrývať vo výpisoch: {0}",
+    hiddenShowLabel: "Znova ukazovať: {0}",
     colCode: "Kód",
     colCodePrice: "Cena s kódom",
     colCodeSeen: "Naposledy videné",
@@ -824,6 +844,8 @@ const OPTIONS_TEXTS = {
     welcomeLinkTitle: "Beállítási varázsló – ellenőrzi a bejelentkezést és az ÁFÁ-s árakat, és végigvezet a figyelésen, a kategórialistákon és az értesítéseken",
     newsLink: "Újdonságok",
     newsLinkTitle: "A legutóbbi kiadás újdonságai és az új beállítások",
+    rateLink: "A bővítmény értékelése",
+    rateLinkTitle: "Írjon értékelést itt: {0} – segít másoknak megtalálni a bővítményt",
     version: "verzió {0}",
 
     notifications: "Értesítések",
@@ -888,7 +910,14 @@ const OPTIONS_TEXTS = {
       "Ha cashbackes terméket vásárol (pénz vissza a gyártótól), a bővítmény az akció oldaláról kiolvassa a regisztrációs határidőt. Értesíti, amikor a vásárlás regisztrálható, és egy héttel a határidő előtt. A listát a bővítmény ablakában találja, ahol a Kész gombbal kipipálhatja. A vásárlás utáni árfigyelés (rendelések) szükséges hozzá.",
     watchPurchases: "Ár figyelése vásárlás után",
     watchPurchasesTip:
-      "A bővítmény a „Rendeléseim” oldalról átveszi az elmúlt 14 napban vásárolt termékeket, és figyeli az árukat. Ha olcsóbbak lesznek, értesíti – az interneten vásárolt terméket 14 napon belül visszaküldheti, és olcsóbban újra megveheti. A rendeléseket csak a böngészője olvassa, sehova nem küldi.",
+      "A bővítmény a „Rendeléseim” oldalról átveszi a visszaküldési határidőn belül vásárolt termékeket (14 nap, Alza Premiummal 30 – lent állíthatja be), és figyeli az árukat. Ha olcsóbbak lesznek, értesíti – a terméket visszaküldheti, és olcsóbban újra megveheti. A rendeléseket csak a böngészője olvassa, sehova nem küldi.",
+    purchaseReturnDays: "Visszaküldési határidő",
+    purchaseReturnDaysTip:
+      "Meddig figyeli a bővítmény vásárlás után a megvett termék árát. Az interneten vásárolt termék 14 napon belül küldhető vissza, az Alza Premium tagjainak 30 napjuk van. A bővítmény óvatosan a rendeléstől számol – az Alza csak az átvételtől. A határidő meghosszabbítása után a régebbi rendelések a következő ellenőrzéskor töltődnek be.",
+    returnDays14: "14 nap (törvényes)",
+    returnDays30: "30 nap (Alza Premium)",
+    returnDaysCustom: "egyéni",
+    returnDaysUnit: "nap",
     ownedItems: "Vásárlásaim – vásárolt termékek és jótállás",
     ownedItemsTip:
       "A bővítmény a „Rendeléseim” archívumából betölti mindazt, amit az Alzán vásárolt: áttekintés a Vásárlásaim fülön (mikor, mennyiért, meddig reklamálható a termék) és a kiadások évenként. A rendeléseket csak az Ön böngészője olvassa, sehová nem küldi el. Kikapcsolva a betöltés leáll; a betöltött adatokat a Vásárlásaim fülön törölheti.",
@@ -982,6 +1011,7 @@ const OPTIONS_TEXTS = {
     colHiddenAt: "Elrejtve",
     hiddenShow: "Mutassa újra",
     hiddenShowTitle: "Ne rejtse el többé a listákban: {0}",
+    hiddenShowLabel: "Mutassa újra: {0}",
     colCode: "Kód",
     colCodePrice: "Ár kóddal",
     colCodeSeen: "Utoljára látva",
@@ -1225,6 +1255,8 @@ const OPTIONS_TEXTS = {
     welcomeLinkTitle: "Setup guide – checks your sign-in and prices incl. VAT and walks you through watching, category listings and notifications",
     newsLink: "What's new",
     newsLinkTitle: "News in the latest release and new options to set",
+    rateLink: "Rate the extension",
+    rateLinkTitle: "Write a review in {0} – it helps others find the extension",
     version: "version {0}",
 
     notifications: "Notifications",
@@ -1289,7 +1321,14 @@ const OPTIONS_TEXTS = {
       "When you buy an item with cashback (money back from the manufacturer), the extension reads the registration deadline from the promotion page. It notifies you when the purchase can be registered and a week before the deadline. The list is in the extension window, where you tick it off with Done. Requires watching the price after purchase (orders).",
     watchPurchases: "Watch price after purchase",
     watchPurchasesTip:
-      "The extension takes items bought in the last 14 days from “My orders” and watches their price. If it drops, you get notified – items bought online can be returned within 14 days and bought again for less. Orders are read only in your browser and are not sent anywhere.",
+      "The extension takes items bought within the return period (14 days, 30 with Alza Premium – set it below) from “My orders” and watches their price. If it drops, you get notified – you can return the item and buy it again for less. Orders are read only in your browser and are not sent anywhere.",
+    purchaseReturnDays: "Return period",
+    purchaseReturnDaysTip:
+      "How long after a purchase the extension watches the item's price. Goods bought online can be returned within 14 days; Alza Premium members have 30 days. The extension counts carefully from the order – Alza counts from delivery. After extending the period, older orders are loaded at the next check.",
+    returnDays14: "14 days (statutory)",
+    returnDays30: "30 days (Alza Premium)",
+    returnDaysCustom: "custom",
+    returnDaysUnit: "days",
     ownedItems: "My purchases – purchased goods and warranties",
     ownedItemsTip:
       "The extension loads everything you bought on Alza from the “My orders” archive: an overview in the My purchases tab (when, for how much, until when you can make a claim) and spending by year. Orders are read only in your browser and are not sent anywhere. Turning this off stops the loading; you can delete the loaded data in the My purchases tab.",
@@ -1383,6 +1422,7 @@ const OPTIONS_TEXTS = {
     colHiddenAt: "Hidden",
     hiddenShow: "Show again",
     hiddenShowTitle: "Stop hiding in listings: {0}",
+    hiddenShowLabel: "Show again: {0}",
     colCode: "Code",
     colCodePrice: "Price with code",
     colCodeSeen: "Last seen",

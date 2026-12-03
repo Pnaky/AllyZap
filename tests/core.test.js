@@ -69,6 +69,40 @@ test("parsePrice, toNumber, parsePriceDifference", () => {
   assert.equal(AlzaCore.parsePriceDifference("- 72,-"), -72);
 });
 
+// Anglická verze Alzy (i API objednávek u účtu s angličtinou) odděluje tisíce čárkou: „3,439,-“ se četlo jako 3,439 Kč
+// (hlášení uživatele 2026-12-03: LEGO v Mých nákupech za 1 a 3 Kč)
+test("parsePrice: tisíce s čárkou v anglické verzi Alzy, desetinná čárka v češtině", () => {
+  const cases = [
+    ["3,439,-", 3439],
+    ["1,149,-", 1149],
+    ["15,977,-", 15977],
+    ["1,234,567 Kč", 1234567],
+    ["3,499 Kč/ks", 3499],
+    ["1,299.90 €", 1299.9],
+    ["€1,299.90", 1299.9],
+    ["12,990 Ft", 12990],
+    ["999,-", 999],
+    ["609 Kč", 609],
+    ["299.90 €", 299.9],
+    ["29 490,-", 29490],
+    ["1 299,90 €", 1299.9],
+    ["12,5 €", 12.5],
+    ["0,125", 0.125],
+    ["1.299,90 €", 1299.9],
+    ["Zdarma", NaN],
+  ];
+  cases.forEach(([text, expected]) => assert.ok(Object.is(AlzaCore.parsePrice(text), expected), `${text} → ${AlzaCore.parsePrice(text)}`));
+  assert.equal(AlzaCore.toNumber("-1,149 Kč"), -1149);
+  assert.equal(AlzaCore.parsePriceDifference("+ 1,105,-"), 1105);
+  // Detail objednávky v angličtině: cena kusu i částka objednávky
+  const order = {
+    created: "2026-11-29T10:00:00",
+    parts: [{ created: "2026-11-29T10:00:00", items: [{ commodityId: 7000001, commodityName: "LEGO Set", commodityUrl: "/lego-d7000001.htm", pricePerItem: "3,499 Kč/ks", price: "3,499 Kč", count: 1 }] }],
+  };
+  assert.equal(AlzaCore.parseOrderPurchases(order, "alza_cz")[0].price, 3499);
+  assert.equal(AlzaCore.parseArchivePage({ value: [{ orderId: "1", created: "2026-11-29T10:00:00", totalPrice: "4,108 Kč", items: [] }] }, "alza_cz").orders[0].total, 4108);
+});
+
 test("formatPrice a formatPercent", () => {
   assert.equal(AlzaCore.formatPrice(1299, "alza_cz").replace(/\s/g, " "), "1 299 Kč");
   assert.equal(AlzaCore.formatPrice(12.5, "alza_sk").replace(/\s/g, " "), "12,50 €");
@@ -1092,4 +1126,124 @@ test("getLaterRefundType / withLaterRefundNote: cena platí jen s cashbackem / v
   // Ikona cíle se pozná i s poznámkou
   const text = AlzaCore.translate("cz", "notifyTargetReached", "950 Kč", AlzaCore.withLaterRefundNote("cz", "900 Kč", { original: 1000, cashback: 900 }));
   assert.equal(AlzaCore.getChangeIcon(text), "target");
+});
+
+test("getReviewStore: obchod podle adresy stránek rozšíření (Firefox, Safari, jinak Chrome Web Store)", () => {
+  const store = (base) => {
+    const loaded = loadCore();
+    loaded.chrome.runtime.getURL = (file) => `${base}${file}`;
+    return loaded.AlzaCore.getReviewStore();
+  };
+  assert.equal(store("chrome-extension://abc/").name, "Chrome Web Store");
+  assert.match(store("chrome-extension://abc/").url, /^https:\/\/chromewebstore\.google\.com\/detail\/allyzap\/ndaheikijjhppooeiioljekolkekfgie\/reviews$/);
+  assert.equal(store("moz-extension://abc/").name, "Firefox Add-ons");
+  assert.match(store("moz-extension://abc/").url, /^https:\/\/addons\.mozilla\.org\/firefox\/addon\/allyzap\/reviews\/$/);
+  assert.equal(store("safari-web-extension://abc/").name, "Mac App Store");
+  assert.match(store("safari-web-extension://abc/").url, /id6835245929\?action=write-review$/);
+});
+
+test("getReviewStore: balíček pro Edge (packageStore z tools/package.js) odkazuje jen do Edge Add-ons", () => {
+  const loaded = loadCore();
+  loaded.chrome.runtime.getURL = (file) => `chrome-extension://abc/${file}`;
+  // package.js nahrazuje přesně tento řádek – když se změní, musí se změnit i tam
+  const source = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "shared", "core.js"), "utf8").replace(/\r\n/g, "\n");
+  assert.equal(source.split("\n  packageStore: null,\n").length, 2);
+  loaded.AlzaCore.packageStore = "edge";
+  assert.equal(loaded.AlzaCore.getReviewStore().name, "Microsoft Edge Add-ons");
+  assert.match(loaded.AlzaCore.getReviewStore().url, /^https:\/\/microsoftedge\.microsoft\.com\/addons\/detail\/allyzap\/pgokjeffgjfcjkkdkgogijmaceanfnnh$/);
+  // Neznámá hodnota nesmí rozbít odkaz – zpět podle prohlížeče
+  loaded.AlzaCore.packageStore = "nic";
+  assert.equal(loaded.AlzaCore.getReviewStore().name, "Chrome Web Store");
+});
+
+// Balíček pro Edge Add-ons nesmí obsahovat adresu jiného obchodu (zásady Edge 1.1.2, audit 2026-11-20): nástroj, který
+// balíčky sestavuje, v něm přepíše packageStore na "edge" a v reviewStores vyprázdní adresu každého jiného obchodu.
+// Hledá řádky přesně podle těchto vzorů (v nástroji PACKAGE_STORE_LINE, REVIEW_STORES_BLOCK a REVIEW_STORE_LINE) –
+// když se tvar řádků v core.js změní, tento test neprojde a sestavení balíčku by skončilo chybou; změnit na obou místech
+test("balíček pro Edge: řádky reviewStores a packageStore mají tvar, který se při sestavení přepisuje, a po přepisu nezbude adresa jiného obchodu", () => {
+  const fs = require("fs");
+  const path = require("path");
+  const vm = require("vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "src", "shared", "core.js"), "utf8").replace(/\r\n/g, "\n");
+  const PACKAGE_STORE_LINE = "\n  packageStore: null,\n";
+  const REVIEW_STORES_BLOCK = /\n  reviewStores: \{\n([\s\S]*?)\n  \},\n/g;
+  const REVIEW_STORE_LINE = /^    (\w+): \{ name: "[^"\n]+", url: "(https:\/\/[^"\n]+)" \},$/;
+
+  assert.equal(source.split(PACKAGE_STORE_LINE).length, 2, "řádek „packageStore: null,“ má být v core.js právě jednou");
+  const blocks = [...source.matchAll(REVIEW_STORES_BLOCK)];
+  assert.equal(blocks.length, 1, "blok „reviewStores: { … },“ má být v core.js právě jednou");
+  const stores = [];
+  const removedHosts = [];
+  const lines = blocks[0][1].split("\n").map((line) => {
+    const match = line.match(REVIEW_STORE_LINE);
+    assert.ok(match, `řádek v reviewStores nemá tvar „<obchod>: { name: "…", url: "https://…" },“: ${line.trim()}`);
+    stores.push(match[1]);
+    if (match[1] === "edge") return line;
+    removedHosts.push(new URL(match[2]).hostname);
+    return line.replace(`url: "${match[2]}"`, () => 'url: ""');
+  });
+  // Každý obchod má svůj řádek (žádný není mimo vzor) a Edge mezi nimi je právě jednou
+  assert.deepEqual(stores, Object.keys(AlzaCore.reviewStores));
+  assert.equal(stores.filter((key) => key === "edge").length, 1);
+  assert.ok(removedHosts.length >= 3, "čekám aspoň Chrome Web Store, Firefox Add-ons a App Store");
+
+  // Jádro po přepisu: žádná adresa jiného obchodu, načte se a odkaz Ohodnotit vede do Edge Add-ons
+  const edge = source.replace(PACKAGE_STORE_LINE, () => '\n  packageStore: "edge",\n').replace(blocks[0][0], () => `\n  reviewStores: {\n${lines.join("\n")}\n  },\n`);
+  for (const host of [...removedHosts, "chromewebstore.google.com", "addons.mozilla.org", "apps.apple.com"]) {
+    assert.ok(!edge.includes(host), `v jádře pro Edge zůstala adresa ${host}`);
+  }
+  const context = vm.createContext({ console, setTimeout, clearTimeout, URL, structuredClone });
+  context.globalThis = context;
+  vm.runInContext(edge, context, { filename: "src/shared/core.js (Edge)" });
+  const core = context.AlzaCore;
+  assert.equal(core.packageStore, "edge");
+  assert.equal(new URL(core.getReviewStore().url).hostname, "microsoftedge.microsoft.com");
+  for (const [key, store] of Object.entries(core.reviewStores)) {
+    if (key !== "edge") assert.equal(store.url, "", `adresa obchodu ${key} má být v balíčku pro Edge prázdná`);
+  }
+});
+
+// Adresy obchodů smí být jen v AlzaCore.reviewStores – v jiném souboru balíčku by v balíčku pro Edge zůstaly
+test("balíček pro Edge: adresy ostatních obchodů nejsou v žádném jiném souboru rozšíření", () => {
+  const fs = require("fs");
+  const path = require("path");
+  const root = path.join(__dirname, "..");
+  const hosts = Object.entries(AlzaCore.reviewStores)
+    .filter(([key]) => key !== "edge")
+    .map(([, store]) => new URL(store.url).hostname);
+  assert.ok(hosts.length >= 3);
+  const found = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const file = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(file);
+      else if (/\.(js|json|html|css|txt|svg)$/.test(file) && file !== "src/shared/core.js") {
+        const text = fs.readFileSync(path.join(root, file), "utf8");
+        hosts.filter((host) => text.includes(host)).forEach((host) => found.push(`${file}: ${host}`));
+      }
+    }
+  };
+  ["_locales", "css", "img", "src"].forEach(walk);
+  const manifest = fs.readFileSync(path.join(root, "manifest.json"), "utf8");
+  hosts.filter((host) => manifest.includes(host)).forEach((host) => found.push(`manifest.json: ${host}`));
+  assert.deepEqual(found, []);
+});
+
+test("stripInlineHandlers: odstraní on* atributy z tagů, hodnoty a skripty nechá", () => {
+  const html = [
+    `<body onload="init()"><a href="/x" onclick='go(1)' class="b">odkaz onclick=nic</a>`,
+    `<img src="a.png" title="klik onerror=x" onerror=fail alt="1 > 0">`,
+    `<div data-on="1" ONMOUSEOVER = "a()" one-time="y">`,
+    `<script>var a = {"isUserLogged":true}; if (x<y) z();</script>`,
+    `<script type="application/ld+json">{"availability":"https://schema.org/InStock"}</script></body>`,
+  ].join("");
+  const out = AlzaCore.stripInlineHandlers(html);
+  const tags = (out.match(/<[a-z][^>]*>/gi) || []).join(" ").replace(/"[^"]*"|'[^']*'/g, "");
+  assert.ok(!/\son(load|click|error|mouseover)\s*=/i.test(tags));
+  assert.ok(out.startsWith("<body><a"));
+  assert.ok(out.includes(`<a href="/x" class="b">odkaz onclick=nic</a>`));
+  assert.ok(out.includes(`title="klik onerror=x"`) && out.includes(`alt="1 > 0"`));
+  assert.ok(out.includes(`data-on="1"`) && out.includes(`one-time="y"`));
+  assert.ok(out.includes(`{"isUserLogged":true}`) && out.includes(`schema.org/InStock`));
+  assert.equal(AlzaCore.stripInlineHandlers(null), "");
 });

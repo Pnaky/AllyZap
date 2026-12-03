@@ -120,8 +120,9 @@ class El {
   addEventListener(type, handler) {
     (this.listeners[type] ||= []).push(handler);
   }
+  // Klik uživatele (isTrusted) – tlačítka výpisu klik vyvolaný skriptem stránky nepřijmou (audit 2026-11-20 č. 16)
   click() {
-    (this.listeners.click || []).forEach((handler) => handler({ preventDefault() {}, stopPropagation() {} }));
+    (this.listeners.click || []).forEach((handler) => handler({ isTrusted: true, preventDefault() {}, stopPropagation() {} }));
   }
   matchesCompound({ tag, classes, id, attrs }) {
     if (tag && tag !== this.tag) return false;
@@ -579,6 +580,26 @@ test("č. 21: filtr slev skryté produkty nepočítá do „Vyhovuje X z Y“, a
   assert.deepEqual(filtered, [false, false, false, true, true, true], "skrytý produkt 4 filtru nevyhovuje – po „Zobrazit skryté“ zůstane skrytý filtrem");
 });
 
+test("filtr „Jen hlídané“ nechá jen dlaždice označené pamětí výpisu, se slevou se kombinuje", () => {
+  const { category, page } = loadCategory();
+  const tiles = [];
+  for (let id = 1; id <= 4; id++) tiles.push(page.tile(id, `Samsung Galaxy A${id}`));
+  category.getItemDiscount = (item) => ({ discount: Number(item.attrs["data-id"]) <= 2 ? { percent: 25, coupon: false } : null, quantity: false });
+  category.loadHistories = async () => {};
+  tiles[1].item.setAttribute(category.watchedAttribute, "");
+  tiles[2].item.setAttribute(category.watchedAttribute, "");
+  Object.assign(category.state, { discountEnabled: true });
+  category.state.filter.watched = true;
+  assert.equal(category.isFilterActive(), true);
+  category.applyFilter();
+  assert.deepEqual(plain(category.state.filterCounts), { shown: 2, total: 4 });
+  assert.deepEqual(tiles.map(({ item }) => item.hasAttribute("data-alza-price-tracker-discount-hidden")), [true, false, false, true]);
+  category.state.filter.min = 20; // Hlídané a se slevou
+  category.applyFilter();
+  assert.deepEqual(tiles.map(({ item }) => item.hasAttribute("data-alza-price-tracker-discount-hidden")), [true, false, true, true]);
+  assert.equal(read("src/listing-memory.js").includes(`watchedAttribute: "${category.watchedAttribute}"`), true, "stejný atribut v paměti výpisu");
+});
+
 test("č. 21: „Zobrazit skryté“ neukáže dlaždici skrytou filtrem slev a nerozbije flex Alzy (CSS)", () => {
   const css = read("css/main.css").replace(/\/\*[\s\S]*?\*\//g, "");
   // Paměť skrývá podmíněným pravidlem – s atributem na <html> pravidlo jen přestane platit
@@ -737,10 +758,12 @@ function loadMemory({ storage = {}, withBoxes = true, pathname = "/mobily/188434
   vm.runInContext(read("src/content/texts.js"), context, { filename: "src/content/texts.js" });
   vm.runInContext(read("src/listing-memory.js"), context, { filename: "src/listing-memory.js" });
   const memory = vm.runInContext("AlzaListingMemory", context);
-  const actions = (item) => item.querySelectorAll(".alza-price-tracker-memory-action");
+  // Tlačítka skrytí – zvoneček hlídání (první) zvlášť, ať testy skrytí berou tlačítka podle pořadí
+  const actions = (item) => [...item.querySelectorAll(".alza-price-tracker-memory-action")].filter((button) => !button.className.includes("--icon"));
+  const watchAction = (item) => item.querySelector(".alza-price-tracker-memory-action--icon");
   const bar = () => page.html.querySelector(".alza-price-tracker-memory-bar");
   const isHidden = (item) => item.hasAttribute(memory.hiddenAttribute);
-  return { AlzaCore, context, chrome, memory, page, reads, categoryUpdates, actions, bar, isHidden, data: chrome.storage.local.data };
+  return { AlzaCore, context, chrome, memory, page, reads, categoryUpdates, actions, watchAction, bar, isHidden, data: chrome.storage.local.data };
 }
 
 test("paměť: data se načtou až s první dlaždicí", async () => {
@@ -906,7 +929,7 @@ test("paměť (Firefox po aktualizaci): init odebere štítky, lištu a atributy
   let oldBadge;
   let oldBar;
   let oldTile;
-  const { memory, page, actions } = loadMemory({
+  const { memory, page, actions, watchAction } = loadMemory({
     storage: { alzaHidden: { alza_cz_2: { at: 1 } } },
     prepare: (prepared) => {
       // Stará instance: štítek se stejným podpisem (nová by ho nepřekreslila), lišta a „Zobrazit skryté“
@@ -926,6 +949,7 @@ test("paměť (Firefox po aktualizaci): init odebere štítky, lištu a atributy
   assert.equal(oldTile.item.hasAttribute(memory.hiddenAttribute), false);
   await tick();
   assert.equal(actions(oldTile.item).length, 2, "nová instance vykreslila živá tlačítka");
+  assert.ok(watchAction(oldTile.item), "i zvoneček hlídání");
   const init = read("src/listing-memory.js");
   assert.ok(init.indexOf("this.cleanUp();") < init.indexOf("this.listPagePattern.test(window.location.pathname)"), "úklid je první krok init");
 });
@@ -953,7 +977,9 @@ test("výkon paměti: odkaz dlaždice se rozebírá jednou a popis dlaždice jen
   assert.deepEqual(counts, { key: 0, brand: 0 }, "průchod beze změny nic nepočítá");
   await chrome.storage.local.set({ alzaNotes: { alza_cz_7: { text: "poznámka", at: 1 } } });
   assert.equal(counts.key, 0, "odkazy se znovu nerozebírají");
-  assert.ok(counts.brand >= 50, "po změně dat se popis dlaždic přepočítá");
+  // Popis dlaždic se po změně dat přepočítal (poznámka níž), značka se ale znovu neurčuje – závisí jen na názvu,
+  // značkách filtru a skrytých značkách (audit 2026-11-20 č. 17; dřív se tu čekalo aspoň 50 nových výpočtů)
+  assert.equal(counts.brand, 0, "změna poznámek značku dlaždic znovu nepočítá");
   assert.match(page.boxes.children[6].querySelector(".alza-price-tracker-memory").textContent, /poznámka/);
 });
 
@@ -1092,7 +1118,7 @@ test("celý průchod: výpis televizí – lišta „Spočítat provoz“, skryt
   assert.equal(barButton(category).textContent, "Spočítat provoz (3)", "držák a Apple TV se nenačítají");
 
   // Skrytí značky LG na první dlaždici: paměť nastaví atribut a dá vědět výpisu
-  const hideBrand = tiles[0].item.querySelectorAll(".alza-price-tracker-memory-action")[1];
+  const hideBrand = [...tiles[0].item.querySelectorAll(".alza-price-tracker-memory-action")].filter((button) => !button.className.includes("--icon"))[1];
   assert.equal(hideBrand.textContent, "Skrýt značku LG");
   hideBrand.click();
   await tick(20);
@@ -1108,4 +1134,72 @@ test("celý průchod: výpis televizí – lišta „Spočítat provoz“, skryt
   assert.match(label?.textContent || "", /^provoz 10 let: /, "štítek ceny provozu u načtené televize");
   assert.match(barTexts(category)[1], /Spotřeba načtena \(1\)/);
   assert.equal(chrome.storage.local.data.alzaHiddenBrands.lg.name, "LG");
+});
+
+// === Hlídání ve výpisu: štítek „Hlídáte“ / název seznamu, cílová cena, tlačítko Hlídat / Nehlídat ===
+test("paměť: hlídaný produkt má štítek s důvody v bublině, cílová cena štítek, nehlídaný tlačítko Hlídat", async () => {
+  const storage = {
+    alzaWatchProducts: { alza_cz_1: { url: "https://www.alza.cz/produkt-d1.htm", domain: "alza_cz", name: "Xiaomi Redmi 15", since: Date.UTC(2026, 10, 12, 12) } },
+    alzaWatchLists: { "alza_cz|9": { domain: "alza_cz", name: "Elektro", products: { "https://www.alza.cz/jiny-slug-d2.htm?o=1": { name: "Honor 400" } } } },
+    alzaTargets: { alza_cz_2: { price: 5000, below: true, url: "https://www.alza.cz/produkt-d2.htm", domain: "alza_cz" } },
+  };
+  const { memory, page, watchAction, data } = loadMemory({ storage });
+  const own = page.tile(1, "Xiaomi Redmi 15");
+  const listed = page.tile(2, "Honor 400");
+  const plainTile = page.tile(3, "Apple iPhone 17");
+  memory.scan();
+  await tick();
+
+  const ownChip = own.item.querySelector(".alza-price-tracker-memory-watch");
+  assert.equal(ownChip.textContent, "", "ve výpisu jen plný zvoneček – text v bublině");
+  assert.match(ownChip.className, /--icon/);
+  assert.equal(ownChip.title, ["Hlídáte", "samostatně (od 12. 11.)", "Kliknutím hlídání vypnete"].join(String.fromCharCode(10)), "nadpis, důvod a co udělá klik");
+  assert.equal(ownChip.tag, "button", "štítek samostatného hlídání je tlačítko");
+  assert.equal(ownChip.getAttribute("aria-label"), "Nehlídat: Xiaomi Redmi 15");
+  assert.equal(watchAction(own.item), null, "žádné druhé tlačítko hlídání");
+
+  const listChip = listed.item.querySelector(".alza-price-tracker-memory-watch");
+  assert.equal(listChip.getAttribute("aria-label"), "Hlídáte – v seznamu Elektro", "přístupný název říká, co ikona znamená (audit 2026-11-20 č. 18; dřív jen „Elektro“)");
+  assert.match(listChip.title, /v seznamu Elektro/);
+  const target = listed.item.querySelector(".alza-price-tracker-memory-target");
+  assert.match(target.textContent, /^cíl 5\s000\sKč$/);
+  assert.match(target.className, /--reached/);
+  assert.equal(watchAction(listed.item), null, "hlídání přes seznam se vypíná u seznamu");
+
+  assert.equal(plainTile.item.querySelector(".alza-price-tracker-memory-watch"), null);
+  const watchedFlag = (tile) => tile.item.hasAttribute("data-alza-price-tracker-watched");
+  assert.deepEqual([own, listed, plainTile].map(watchedFlag), [true, true, false], "atribut pro filtr Jen hlídané");
+  const watchButton = watchAction(plainTile.item);
+  assert.equal(watchButton.parentElement.children[0], watchButton, "zvoneček první, před Skrýt");
+  assert.equal(watchButton.textContent, "", "jen ikona – text v bublině");
+  assert.equal(watchButton.getAttribute("aria-label"), "Hlídat: Apple iPhone 17");
+  watchButton.click();
+  await tick();
+  assert.equal(data.alzaWatchProducts.alza_cz_3.url, "https://www.alza.cz/produkt-d3.htm");
+  assert.equal(data.alzaWatchProducts.alza_cz_3.name, "Apple iPhone 17");
+  assert.equal(data.alzaWatchProducts.alza_cz_3.domain, "alza_cz");
+  assert.equal(plainTile.item.querySelector(".alza-price-tracker-memory-watch").getAttribute("aria-label"), "Nehlídat: Apple iPhone 17", "štítek po uložení");
+  assert.equal(watchedFlag(plainTile), true);
+  assert.equal(watchAction(plainTile.item), null, "po zapnutí vypíná štítek");
+
+  ownChip.click();
+  await tick();
+  assert.equal(data.alzaWatchProducts.alza_cz_1, undefined, "Nehlídat smaže samostatné hlídání");
+  assert.equal(own.item.querySelector(".alza-price-tracker-memory-watch"), null);
+});
+
+test("paměť: mimo výpis (karusel) je štítek hlídání bez tlačítek, nákup ve lhůtě jen se zapnutým hlídáním po nákupu", async () => {
+  const until = Date.now() + 5 * 24 * 60 * 60 * 1000;
+  const storage = { alzaPurchases: { alza_cz_4: { url: "https://www.alza.cz/produkt-d4.htm", domain: "alza_cz", returnUntil: until } } };
+  const { memory, page, actions, chrome } = loadMemory({ storage });
+  const carousel = page.body.appendChild(new El("div", "carousel"));
+  const bought = page.tile(4, "Apple iPhone 17", "", carousel);
+  memory.scan();
+  await tick();
+  const chip = bought.item.querySelector(".alza-price-tracker-memory-watch");
+  assert.equal(chip.textContent, "Hlídáte");
+  assert.match(chip.title, /po nákupu – do /);
+  assert.equal(actions(bought.item).length, 0);
+  await chrome.storage.local.set({ alzaSettings: { watchPurchases: false } });
+  assert.equal(bought.item.querySelector(".alza-price-tracker-memory"), null, "bez hlídání po nákupu nic");
 });

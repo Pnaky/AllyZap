@@ -315,12 +315,13 @@ Object.assign(AlzaPriceTracker, {
       stat.title = hint;
     }
 
-    // Jen datum, ať se všechny dlaždice vejdou do jednoho řádku (čas je v podtitulku / title)
+    // Jen datum, ať se všechny dlaždice vejdou do jednoho řádku (čas je v podtitulku / title). Změny = jen skutečné
+    // změny ceny nebo dostupnosti – stejná cena viděná po díře ve sledování je nový záznam, ale ne změna
     if (entries.length > 0) {
       const since = addStat(
         this.translate("trackedSince"),
         this.formatDate(entries[0].t),
-        this.translate("changesCount", entries.length - 1)
+        this.translate("changesCount", AlzaCore.countHistoryChanges(entries))
       );
       since.title = this.formatDateTime(entries[0].t);
     }

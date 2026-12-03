@@ -1100,6 +1100,59 @@ select.alza-price-tracker-history-target-currency {
   opacity: 1;
 }
 
+/* Zvoneček u položky seznamu (watch.js updateWatchMarker): plný modrý = hlídáte i jinak než otevřeným seznamem,
+   šedý obrys = nehlídáte (jen po najetí myší na řádek – místo drží i neviditelný, ať se ikony neposouvají) */
+.alza-price-tracker-watch-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: #0094e7;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.alza-price-tracker-watch-marker .alza-price-tracker-icon {
+  width: 18px;
+  height: 18px;
+  vertical-align: 0;
+}
+
+span.alza-price-tracker-watch-marker {
+  cursor: help;
+}
+
+.alza-price-tracker-watch-marker--off {
+  color: #a4a4a4;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+[data-testid="shoppingListItem"]:hover .alza-price-tracker-watch-marker--off,
+.alza-price-tracker-watch-marker--off:focus-visible {
+  opacity: 1;
+}
+
+button.alza-price-tracker-watch-marker:hover {
+  color: #0068a8;
+}
+
+button.alza-price-tracker-watch-marker--off:hover {
+  color: #0094e7;
+}
+
+button.alza-price-tracker-watch-marker:disabled {
+  cursor: progress;
+  opacity: 0.5;
+}
+
 /* Šipka u ceny – aktuální cena pod / nad obvyklou cenou */
 .alza-price-tracker-verdict-marker {
   display: inline-flex;
@@ -2694,7 +2747,13 @@ button.alza-price-tracker-basket-chip:disabled {
   line-height: 1.4;
 }
 
+.alza-price-tracker-memory-seen {
+  cursor: help;
+}
+
 .alza-price-tracker-memory-seen,
+.alza-price-tracker-memory-watch,
+.alza-price-tracker-memory-target,
 .alza-price-tracker-memory-note {
   display: inline-flex;
   align-items: center;
@@ -2722,17 +2781,88 @@ button.alza-price-tracker-basket-chip:disabled {
   height: 14px;
 }
 
-.alza-price-tracker-memory-actions {
+/* Hlídaný produkt ve výpisu (listing-memory.js): modrý štítek „Hlídáte“ / název seznamu, cílová cena šedě,
+   po dosažení zeleně */
+.alza-price-tracker-memory-watch {
+  border-color: #a8d8f5;
+  background: #e8f5fd;
+  color: #00275b;
+  cursor: help;
+}
+
+.alza-price-tracker-memory-watch .alza-price-tracker-icon {
+  color: #0094e7;
+}
+
+/* Samostatně hlídaný: štítek je tlačítko – klik hlídání vypne */
+.alza-price-tracker-memory-watch--button {
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.alza-price-tracker-memory-watch--button:hover {
+  border-color: #0094e7;
+}
+
+.alza-price-tracker-memory-watch--button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.alza-price-tracker-memory-target {
+  cursor: help;
+}
+
+.alza-price-tracker-memory-target--reached {
+  border-color: #a5d6a7;
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+
+/* Hlídat / Nehlídat ve výpisu – jen ikona zvonečku, text v bublině */
+.alza-price-tracker-memory-action--icon {
   display: inline-flex;
-  gap: 4px;
-  margin-left: auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  padding: 0;
+}
+
+.alza-price-tracker-memory-action--icon .alza-price-tracker-icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* Hlídaný ve výpisu: jen plný zvoneček stejné velikosti jako obrysové tlačítko „Hlídat“ (text v bublině) */
+.alza-price-tracker-memory-watch--icon {
+  box-sizing: border-box;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 12px;
+}
+
+.alza-price-tracker-memory-watch--icon .alza-price-tracker-icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* Tlačítka zarovnaná doleva jako zbytek dlaždice. „display: contents“ – zalamují se po jednom v řádku štítků,
+   ne celá skupina najednou na nový řádek (v Safari s širším písmem pak štítek „odskočil“ nad tlačítka) */
+.alza-price-tracker-memory-actions {
+  display: contents;
+}
+
+.alza-price-tracker-memory-actions > * {
   opacity: 0;
   transition: opacity 0.12s;
 }
 
-.browsingitem:hover .alza-price-tracker-memory-actions,
-.alza-price-tracker-memory-actions:focus-within,
-[data-alza-price-tracker-memory-hidden] .alza-price-tracker-memory-actions {
+.browsingitem:hover .alza-price-tracker-memory-actions > *,
+.alza-price-tracker-memory-actions:focus-within > *,
+[data-alza-price-tracker-memory-hidden] .alza-price-tracker-memory-actions > * {
   opacity: 1;
 }
 
@@ -2770,7 +2900,7 @@ button.alza-price-tracker-basket-chip:disabled {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 14px 0 8px;
+  margin: 18px 12px; /* Jako box AllyZap v levém menu (18px nad a pod); po stranách odstup, který boxu dává panel Alzy */
   padding: 14px 12px 8px;
   border: 1.5px solid #d9e4f9;
   border-radius: 8px;
@@ -2822,7 +2952,7 @@ button.alza-price-tracker-basket-chip:disabled {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin: 14px 0 8px;
+  margin: 18px 12px; /* Jako box AllyZap v levém menu (18px nad a pod); po stranách odstup, který boxu dává panel Alzy */
   padding: 14px 12px 8px;
   border: 1.5px solid #d9e4f9;
   border-radius: 8px;

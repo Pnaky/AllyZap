@@ -65,6 +65,7 @@ const NOT_IN_WIZARD = {
   energyCyclesPerWeek: "podrobnost výpočtu ceny provozu – jen v nastavení",
   energyHoursPerDay: "podrobnost výpočtu ceny provozu – jen v nastavení",
   monthlyBudget: "volitelný limit – jen v nastavení (Sledování cen)",
+  purchaseReturnDays: "podrobnost hlídání po nákupu (Alza Premium: 30 dní) – jen v nastavení (Sledování cen)",
 };
 
 test("průvodce: každá volba nastavení je v průvodci, nebo na seznamu výjimek", () => {

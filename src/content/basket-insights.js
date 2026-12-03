@@ -157,7 +157,7 @@ Object.assign(AlzaPriceTracker, {
     items.before(box);
   },
 
-  // Koupené zboží: Moje nákupy (jen se zapnutou volbou ownedItems) a nákupy z hlídání po nákupu (posledních 14 dní)
+  // Koupené zboží: Moje nákupy (jen se zapnutou volbou ownedItems) a nákupy z hlídání po nákupu (ve lhůtě pro vrácení)
   async getBasketOwned() {
     const { owned: ownedKey, purchases: purchasesKey } = AlzaCore.storageKeys;
     const settings = await AlzaCore.getSettings();

@@ -2,11 +2,15 @@
 
 Safari na macOS načítá rozšíření z aplikace, ne ze složky jako Chrome nebo Firefox. Složka `safari/` proto ze stejných souborů rozšíření (`src/`, `css/`, `img/`, `_locales/`) sestaví aplikaci **AllyZap.app** – obal, ve kterém je rozšíření, a zároveň odesílatele notifikací. Rozšíření umí v Safari totéž co v Chrome a Firefoxu.
 
-Jde o experimentální verzi: aplikaci si každý sestaví na vlastním Macu, v App Storu není.
+## Instalace
 
-Požadavky: macOS 13 nebo novější, Safari 18 nebo novější, Command Line Tools (`xcode-select --install`). Xcode potřeba není.
+Nejjednodušší je **[Mac App Store](https://apps.apple.com/cz/app/allyzap/id6835245929)**: aplikace je podepsaná, aktualizuje se sama a nic se nesestavuje. Po instalaci pokračujte oddílem [Zapnutí v Safari](#zapnutí-v-safari). Požadavky: macOS 13 nebo novější, Safari 18 nebo novější.
 
-## Sestavení a instalace
+Zbytek návodu je pro ty, kdo si aplikaci chtějí sestavit sami ze zdrojáků – kvůli vývoji, vlastním úpravám nebo verzi, která v obchodě ještě není.
+
+## Vlastní sestavení
+
+Navíc potřebujete Command Line Tools (`xcode-select --install`). Xcode potřeba není.
 
 ```bash
 safari/build.sh --install
@@ -18,15 +22,17 @@ Do průvodce nastavením (`src/welcome/welcome.html`) vkládá `safari/tools/pre
 
 Volby: `SIGN_IDENTITY` (podpis, viz níže), `BUNDLE_ID` (výchozí `cz.janpnakovic.allyzap`), `INSTALL_DIR` (výchozí `~/Applications`), `BUILD_DIR`, `NO_OPEN=1` (po instalaci nespouštět aplikaci), `safari/build.sh --help`.
 
+Vlastní sestavení má ve výchozím stavu stejný identifikátor jako aplikace z Mac App Storu. Nemějte na jednom Macu obě zároveň – pro sestavení vedle ní nastavte vlastní `BUNDLE_ID`.
+
 ## Zapnutí v Safari
 
 1. Spusťte aplikaci **AllyZap** a povolte jí notifikace.
 2. Safari → Nastavení → Rozšíření → zaškrtněte **AllyZap**.
 3. V průvodci nastavením klikněte nahoře na **Povolit přístup na Alzu** a zvolte **Vždy povolit** (případně Safari → Nastavení → Rozšíření → AllyZap → Upravit webové stránky).
 
-Aplikace bez vývojářského certifikátu je podepsaná jen „ad hoc“ a Safari ji načte, až v Nastavení → Pokročilé zapnete **Zobrazit funkce pro webové vývojáře** a v Nastavení → Vývojář **Povolit nepodepsaná rozšíření**. Tuto volbu Safari po každém ukončení vypne – natrvalo to vyřeší podpis.
+Aplikace z Mac App Storu nic dalšího nepotřebuje. Vlastní sestavení bez vývojářského certifikátu je podepsané jen „ad hoc“ a Safari ho načte, až v Nastavení → Pokročilé zapnete **Zobrazit funkce pro webové vývojáře** a v Nastavení → Vývojář **Povolit nepodepsaná rozšíření**. Tuto volbu Safari po každém ukončení vypne – natrvalo to vyřeší podpis.
 
-## Podpis certifikátem
+## Podpis vlastního sestavení certifikátem
 
 Rozšíření podepsané certifikátem Apple Development Safari načte vždy. Stačí bezplatný Apple ID účet:
 
@@ -36,7 +42,7 @@ Rozšíření podepsané certifikátem Apple Development Safari načte vždy. St
 
 Safari bere podepsanou verzi jako jiné rozšíření než nepodepsanou (s vlastními daty) – před přechodem si v nastavení rozšíření udělejte **zálohu (JSON)**. Certifikát platí rok, aktualizace podepisujte certifikátem stejného týmu.
 
-Pro instalaci u ostatních bez sestavení by aplikace musela projít App Storem nebo notarizací (placený Apple Developer Program).
+Vlastní sestavení je jen pro váš Mac: aby šlo nainstalovat jinde, muselo by projít notarizací nebo App Storem (placený Apple Developer Program). Pro ostatní je tu verze z Mac App Storu.
 
 ## Co je v Safari jinak
 
@@ -57,9 +63,19 @@ Oprávnění `nativeMessaging` je jen v manifestu pro Safari – Chrome by ho p�
 |---|---|
 | `src/safari/` | kód rozšíření jen pro Safari: `product-pages.js` (stránka na pozadí + udržení), `notifications.js` (notifikace přes aplikaci), `welcome-safari.js` (texty průvodce, výzva k přístupu na Alzu) |
 | `tools/prepare.py` | soubory rozšíření pro Safari: manifest a vložení skriptů do průvodce |
+| `tools/make-xcode.py` | Xcode projekt aplikace pro vydání do Mac App Storu, ze stejných zdrojáků jako `build.sh` |
 | `macos/` | aplikace (okno s postupem a stavem, kliknutí na notifikaci), nativní část rozšíření (`SafariWebExtensionHandler.swift`), ikona |
 | `tests/` | testy ve WebKitu a nativní části |
-| `build.sh` | sestavení, podpis a instalace |
+| `build.sh` | vlastní sestavení, podpis a instalace (bez Xcode) |
+| `release.sh` | vydání do Mac App Storu: archiv, podpis a balíček `.pkg` pro App Store Connect, volitelně nahrání |
+
+## Vydání do Mac App Storu
+
+```bash
+TEAM_ID=<ID týmu> safari/release.sh
+```
+
+Sestaví Xcode projekt (`tools/make-xcode.py`), archiv a podepsaný balíček `safari/build-release/export/AllyZap.pkg` pro App Store Connect; `--upload` ho navíc nahraje, `--test` sestaví zkušebně z vývojové verze. Potřebuje Xcode přihlášené k účtu v Apple Developer Programu a `TEAM_ID` – ID vašeho týmu (pro vlastní vydání i vlastní `BUNDLE_ID`). K používání ani k vývoji rozšíření to potřeba není.
 
 ## Testy
 
@@ -71,4 +87,4 @@ Spustí stránku na pozadí a průvodce ve WKWebView (WebKit – stejný engine 
 
 ## Odinstalace
 
-V Safari → Nastavení → Rozšíření vypněte AllyZap (data si předtím můžete zálohovat v nastavení rozšíření) a smažte `~/Applications/AllyZap.app`. Soubory aplikace zůstanou v `~/Library/Containers/cz.janpnakovic.allyzap*`.
+V Safari → Nastavení → Rozšíření vypněte AllyZap (data si předtím můžete zálohovat v nastavení rozšíření) a smažte aplikaci AllyZap – z Mac App Storu je ve složce `/Applications`, vlastní sestavení v `~/Applications`. Soubory aplikace zůstanou v `~/Library/Containers/cz.janpnakovic.allyzap*`.

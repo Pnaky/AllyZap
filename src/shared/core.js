@@ -33,6 +33,9 @@ const AlzaCore = {
   // Stránka „Moje objednávky“ (stejná cesta na alza.cz, .sk i .hu) – odkaz u koupeného zboží v přehledu změn
   ordersPath: "/my-account/orders.htm",
   purchaseReturnDays: 14, // Hlídání po nákupu: zákonná lhůta pro vrácení zboží koupeného na internetu (od objednávky – opatrně)
+  // Lhůta pro vrácení v nastavení (volba purchaseReturnDays): 14 = zákonná, 30 = Alza Premium, jinak vlastní v tomto rozsahu
+  purchaseReturnPresets: [14, 30],
+  purchaseReturnRange: { min: 1, max: 90 },
   emptyListSettleMs: 4000, // Prázdný seznam na stránce: po této době bez položek a s „(0)“ v záložce je opravdu prázdný
   purchaseReferenceLateDays: 3, // Historie začínající později po nákupu už cenu z doby nákupu neurčuje (getPurchaseReferencePrice)
   purchaseSyncHours: 6, // Objednávky se načítají celé nejvýš jednou za tuto dobu
@@ -168,6 +171,7 @@ const AlzaCore = {
     energyCyclesPerWeek: 4, // Praní / sušení týdně (spotřeba praček a sušiček je na 100 cyklů)
     energyHoursPerDay: 4, // Hodin denně u televizí a monitorů (spotřeba je na 1000 hodin; jen detail produktu)
     watchPurchases: true, // Hlídání po nákupu – načítání „Moje objednávky“ (purchases.js) a upozornění na zlevnění ve lhůtě pro vrácení
+    purchaseReturnDays: 14, // Lhůta pro vrácení u hlídání po nákupu ve dnech (Alza Premium: 30) – getPurchaseReturnDays
     remindCashback: true, // Připomínka registrace cashbacku u koupeného zboží (potřebuje watchPurchases – objednávky)
     ownedItems: false, // Moje nákupy: načíst z archivu objednávek všechno koupené (záložka v nastavení, štítek na detailu) – zapíná uživatel
     remindWarranty: true, // Připomenout konec záruky u dražšího zboží (potřebuje ownedItems)
@@ -183,6 +187,7 @@ const AlzaCore = {
   // otevře jen u vydání s novou volbou; jinak jen značka Novinky v popupu. Odrážky jsou v RELEASE_NEWS
   // (src/welcome/welcome-texts.js); úplnost hlídá tests/welcome.test.js
   releases: [
+    { version: "2026.12.3", settings: [] }, // verze = den vydání – při buildu v jiný den přepsat (i v RELEASE_NEWS)
     { version: "2026.11.16", settings: ["remindVouchers"] },
     { version: "2026.11.12", settings: ["ownedItems", "remindWarranty", "energyCost"] },
   ],
@@ -550,6 +555,152 @@ const AlzaCore = {
     }
   },
 
+  // HTML stránky Alzy bez inline handlerů (onclick=…) – DOMParser v Chromu dědí CSP rozšíření a každý handler
+  // hlásí jako porušení CSP (chyba v offscreen dokumentu). Jeden průchod podle pravidel HTML parseru – regulární
+  // výraz přes celý tag se na cizím HTML uměl zdržet na sekundy (zpětné prohledávání) a handler bez mezery před
+  // sebou (href="/y"onclick=…, <br/onclick=…>) nechal. Atributy „on“ + písmena (s hodnotou i bez) mizí jen
+  // z počátečních tagů; obsah skriptů (isUserLogged, JSON-LD), stylů, textarea / title a komentářů zůstává znak po
+  // znaku. Nikdy nevyhodí chybu; nedokončený tag, komentář nebo skript = zbytek beze změny (parser ho zahodí
+  // nebo bere jako text). Strom dokumentu nestaví: <script>, <style> a <title> uvnitř SVG / MathML bere také jako
+  // text, takže handler v nich zůstane (jen hlášení CSP navíc)
+  stripInlineHandlers(html) {
+    if (typeof html !== "string") return "";
+    const length = html.length;
+    const isSpace = (code) => code === 32 || code === 9 || code === 10 || code === 12 || code === 13;
+    const isLetter = (code) => (code >= 97 && code <= 122) || (code >= 65 && code <= 90);
+    const endsName = (code) => isSpace(code) || code === 47 || code === 62; // Mezera, „/“ nebo „>“
+    const rawTextTags = /^(?:script|style|textarea|title|xmp|iframe|noembed|noframes)$/;
+    const commentEnd = /--!?>/g;
+    // Konec obsahu skriptu, stylu…: „</jméno“ před mezerou, „/“ nebo „>“. Skript navíc podle parseru nekončí na
+    // „</script>“ uvnitř „<!-- <script> … -->“ (escaped: 1 = za „<!--“, 2 = v něm ještě za „<script“)
+    const findRawTextEnd = (name, from) => {
+      const pattern = new RegExp(name === "script" ? "<!--|-->|</?script(?=[\\t\\n\\f\\r />])" : `</${name}(?=[\\t\\n\\f\\r />])`, "gi");
+      pattern.lastIndex = from;
+      let escaped = 0;
+      for (let match = pattern.exec(html); match; match = pattern.exec(html)) {
+        if (match[0] === "<!--") {
+          escaped = escaped || 1;
+          pattern.lastIndex = match.index + 2; // „<!-->“ komentář hned zase končí
+        } else if (match[0] === "-->") escaped = 0;
+        else if (match[0].charCodeAt(1) !== 47) escaped = escaped && 2;
+        else if (escaped === 2) escaped = 1;
+        else return match.index;
+      }
+      return -1;
+    };
+
+    const parts = []; // Střídavě ponechaný úsek a náhrada za odstraněný atribut
+    let copied = 0;
+    let index = 0;
+    while (index < length) {
+      const open = html.indexOf("<", index);
+      if (open < 0) break;
+      const second = html.charCodeAt(open + 1);
+      if (html.startsWith("<!--", open)) {
+        // „<!-->“ a „<!--->“ jsou prázdné komentáře, jinak komentář končí až „-->“ nebo „--!>“
+        const empty = html.charCodeAt(open + 4) === 62 ? 5 : html.startsWith("->", open + 4) ? 6 : 0;
+        commentEnd.lastIndex = open + 4;
+        if (!empty && !commentEnd.exec(html)) break;
+        index = empty ? open + empty : commentEnd.lastIndex;
+        continue;
+      }
+      const isEndTag = second === 47;
+      const nameStart = open + (isEndTag ? 2 : 1);
+      if (!isLetter(html.charCodeAt(nameStart))) {
+        // „<!DOCTYPE…>“, „<?…>“ a „</“ bez písmene bere parser jako komentář do nejbližšího „>“; jiné „<“ je text
+        if (second !== 33 && second !== 63 && !isEndTag) {
+          index = open + 1;
+          continue;
+        }
+        const end = html.indexOf(">", open + 2);
+        if (end < 0) break;
+        index = end + 1;
+        continue;
+      }
+      let position = nameStart + 1;
+      while (position < length && !endsName(html.charCodeAt(position))) position++;
+      const nameEnd = position;
+
+      // Atributy až po „>“. Mimo hodnotu je odděluje mezera nebo „/“; hodnota je v uvozovkách (i s „>“ uvnitř), nebo
+      // bez nich do mezery / „>“
+      const removals = []; // Trojice: od, do, náhrada
+      let removedEnd = -1; // Konec naposledy odstraněného atributu a zda před ním ve výstupu zůstalo „/“
+      let removedSlash = false;
+      const slashBefore = (at) => (at === removedEnd ? removedSlash : html.charCodeAt(at - 1) === 47);
+      let closed = false;
+      while (position < length) {
+        const code = html.charCodeAt(position);
+        if (code === 62) {
+          closed = true;
+          position++;
+          break;
+        }
+        if (isSpace(code) || code === 47) {
+          position++;
+          continue;
+        }
+        const attrStart = position;
+        position++; // První znak patří ke jménu vždy (i „=“)
+        while (position < length && !endsName(html.charCodeAt(position)) && html.charCodeAt(position) !== 61) position++;
+        const attrNameEnd = position;
+        let value = position;
+        while (value < length && isSpace(html.charCodeAt(value))) value++;
+        if (html.charCodeAt(value) === 61) {
+          value++;
+          while (value < length && isSpace(html.charCodeAt(value))) value++;
+          const quote = html.charCodeAt(value);
+          if (quote === 34 || quote === 39) {
+            const close = html.indexOf(quote === 34 ? '"' : "'", value + 1);
+            position = close < 0 ? length : close + 1;
+            if (close < 0) break;
+          } else {
+            while (value < length && !isSpace(html.charCodeAt(value)) && html.charCodeAt(value) !== 62) value++;
+            position = value;
+          }
+        }
+        if (isEndTag || attrNameEnd - attrStart < 3 || (html.charCodeAt(attrStart) | 32) !== 111 || (html.charCodeAt(attrStart + 1) | 32) !== 110) continue;
+        let letters = attrStart + 2;
+        while (letters < attrNameEnd && isLetter(html.charCodeAt(letters))) letters++;
+        if (letters < attrNameEnd) continue; // „one-time“, „on:click“ nejsou handlery
+
+        // Mezera před atributem mizí s ním, jen když za ním zůstane jiný oddělovač. Zbytek tagu se po odstranění
+        // nesmí číst jinak: „/>“, které tam nebylo (<g/onclick=…> by se v SVG samo uzavřelo), rozdělí mezera
+        // a „=“ na začátku dalšího jména oddělí „/“ (jinak by z něj byla hodnota předchozího atributu bez hodnoty)
+        const next = html.charCodeAt(position);
+        let after = position;
+        while (after < length && isSpace(html.charCodeAt(after))) after++;
+        let from = attrStart;
+        while (isSpace(html.charCodeAt(from - 1))) from--;
+        let replacement = "";
+        if (html.charCodeAt(after) === 61) {
+          from = attrStart;
+          replacement = "/";
+        } else if (!(from < attrStart && (isSpace(next) || (next === 62 && !slashBefore(from))))) {
+          from = attrStart;
+          if (next === 62 && slashBefore(from)) replacement = " ";
+        }
+        removedSlash = replacement === "/" || (replacement === "" && slashBefore(from));
+        removedEnd = position;
+        removals.push(from, position, replacement);
+      }
+      if (!closed) break;
+      for (let i = 0; i < removals.length; i += 3) {
+        parts.push(html.slice(copied, removals[i]), removals[i + 2]);
+        copied = removals[i + 1];
+      }
+      index = position;
+      if (isEndTag || nameEnd - nameStart > 9) continue;
+      const name = html.slice(nameStart, nameEnd).toLowerCase();
+      if (name === "plaintext") break; // Vše za ním je text
+      if (!rawTextTags.test(name)) continue;
+      index = findRawTextEnd(name, position);
+      if (index < 0) break;
+    }
+    if (parts.length === 0) return html;
+    parts.push(html.slice(copied));
+    return parts.join("");
+  },
+
   // Ikony akcí u cen – https z kterékoli subdomény Alzy (www, image, cdn…); ikona ze zálohy nesmí
   // načítat obrázek z cizího serveru
   isAlzaAssetUrl(url) {
@@ -600,6 +751,69 @@ const AlzaCore = {
 
   getProductKey(domainKey, productUrl) {
     return `${domainKey}_${this.getProductId(productUrl) || productUrl}`;
+  },
+
+  // Hlídané seznamy domény podle čísla produktu: Map(číslo → [{ key, name }]) – pro zvoneček u položek seznamu
+  // a štítek ve výpisu (getWatchReasons). Počítá se jednou po změně seznamů, ne u každé položky
+  getWatchedListIndex(watchLists, domainKey) {
+    const index = new Map();
+    Object.entries(watchLists && typeof watchLists === "object" ? watchLists : {}).forEach(([key, list]) => {
+      if (!list || list.domain !== domainKey) return;
+      Object.keys(list.products || {}).forEach((url) => {
+        const id = this.getProductId(url);
+        if (!id) return;
+        const lists = index.get(id) || [];
+        if (!lists.some((item) => item.key === key)) lists.push({ key, name: list.name || "" });
+        index.set(id, lists);
+      });
+    });
+    return index;
+  },
+
+  // Proč se produkt hlídá na pozadí: own = samostatně (karta produktu, zvoneček, výpis) { since }, lists = názvy
+  // hlídaných seznamů s produktem (kromě skipListKey – otevřený seznam, jehož hlídání ukazuje záložka),
+  // purchaseUntil = konec lhůty pro vrácení (hlídání po nákupu, jen se zapnutou volbou watchPurchases).
+  // watched = aspoň jeden důvod. Cílová cena se ukazuje zvlášť (terč). productKey = už spočítaný klíč produktu
+  getWatchReasons(productUrl, domainKey, { productKey = null, watchProducts, listIndex, purchases, watchPurchases = false, skipListKey = null, now = Date.now() } = {}) {
+    const key = productKey || this.getProductKey(domainKey, productUrl);
+    const own = watchProducts?.[key];
+    const lists = (listIndex?.get(this.getProductId(productUrl)) || []).filter((list) => list.key !== skipListKey).map((list) => list.name);
+    const returnUntil = watchPurchases ? purchases?.[key]?.returnUntil : null;
+    const purchaseUntil = typeof returnUntil === "number" && returnUntil > now ? returnUntil : null;
+    return {
+      own: own ? { since: typeof own.since === "number" ? own.since : null } : null,
+      lists,
+      purchaseUntil,
+      watched: Boolean(own) || lists.length > 0 || purchaseUntil !== null,
+    };
+  },
+
+  // Co udělá klik na zvoneček produktu (položka seznamu – content/watch.js, dlaždice výpisu – listing-memory.js),
+  // z getWatchReasons: { action, hint }. action "stop" = vypne samostatné hlídání – hlídání přes seznam zůstává
+  // (inList = produkt hlídá i otevřený seznam, který v reasons.lists není), "start" = zapne ho (nehlídaný produkt,
+  // hlídání jen po nákupu), null = produkt hlídá jen seznam, vypíná se u něj. hint = klíč textu do bubliny, který
+  // to říká (slovník content scriptu); nehlídaný produkt ho nemá
+  getWatchAction(reasons, { inList = false } = {}) {
+    if (reasons.own) return { action: "stop", hint: reasons.lists.length > 0 || inList ? "watchMarkerStopOwn" : "watchMarkerStop" };
+    if (reasons.lists.length > 0) return { action: null, hint: "watchMarkerListOnly" };
+    return { action: "start", hint: reasons.watched ? "watchMarkerStart" : null };
+  },
+
+  // Název produktu ze stránky Alzy do záznamu hlídání nebo skrytí: jedna mezera mezi slovy a nejvýš
+  // productNameMaxLength znaků – text stránky je nedůvěryhodný, skript na ní by mohl podstrčit libovolně dlouhý
+  productNameMaxLength: 300,
+  clipProductName(name) {
+    return String(name || "").replace(/\s+/g, " ").trim().slice(0, this.productNameMaxLength).trim();
+  },
+
+  // Řádky bubliny „Hlídáte“ z getWatchReasons: „samostatně (od 12. 11.)“, „v seznamu Elektro“, „po nákupu – do …“.
+  // translate(klíč, ...parametry) = slovník content scriptu (AlzaPriceTrackerTexts) v jazyce lang
+  formatWatchReasons(reasons, translate, lang) {
+    const lines = [];
+    if (reasons.own) lines.push(reasons.own.since ? translate("watchReasonOwnSince", this.formatTextDate(reasons.own.since, lang)) : translate("watchReasonOwn"));
+    if (reasons.lists.length > 0) lines.push(translate(reasons.lists.length > 1 ? "watchReasonLists" : "watchReasonList", reasons.lists.join(", ")));
+    if (reasons.purchaseUntil) lines.push(translate("watchReasonPurchase", this.formatTextDate(reasons.purchaseUntil, lang)));
+    return lines;
   },
 
   // Obsah hlídaného seznamu z API Alzy (getCommodityLists/{id} – stejný zdroj, ze kterého stránku seznamu vykresluje
@@ -698,9 +912,36 @@ const AlzaCore = {
     return chrome.runtime.getURL(`src/help/${file}`);
   },
 
+  // Obchod, odkud je rozšíření nainstalované (odkaz Ohodnotit v nastavení a v novinkách) – podle adresy stránek
+  // rozšíření: moz-extension = Firefox, safari-web-extension = Safari, jinak Chrome Web Store (i další Chromium).
+  // Balíček pro Microsoft Edge Add-ons má packageStore "edge" (zásady Edge nedovolují odkazovat na jiný prohlížeč).
+  // url = stránka recenzí / psaní hodnocení
+  reviewStores: {
+    chrome: { name: "Chrome Web Store", url: "https://chromewebstore.google.com/detail/allyzap/ndaheikijjhppooeiioljekolkekfgie/reviews" },
+    edge: { name: "Microsoft Edge Add-ons", url: "https://microsoftedge.microsoft.com/addons/detail/allyzap/pgokjeffgjfcjkkdkgogijmaceanfnnh" },
+    firefox: { name: "Firefox Add-ons", url: "https://addons.mozilla.org/firefox/addon/allyzap/reviews/" },
+    safari: { name: "Mac App Store", url: "https://apps.apple.com/app/id6835245929?action=write-review" },
+  },
+
+  // Obchod, pro který je balíček sestavený – tools/package.js ho v balíčku pro Edge přepíše na "edge"
+  packageStore: null,
+
+  getReviewStore() {
+    if (this.reviewStores[this.packageStore]) return this.reviewStores[this.packageStore];
+    const protocol = chrome.runtime.getURL("").split(":")[0];
+    return this.reviewStores[{ "moz-extension": "firefox", "safari-web-extension": "safari" }[protocol] || "chrome"];
+  },
+
   async getSettings() {
     const { [this.storageKeys.settings]: stored } = await chrome.storage.local.get(this.storageKeys.settings);
     return { ...this.defaultSettings, ...stored };
+  },
+
+  // Lhůta pro vrácení z nastavení (dny, celé číslo v purchaseReturnRange); neplatná hodnota = zákonných 14 dní
+  getPurchaseReturnDays(settings) {
+    const days = Number(settings?.purchaseReturnDays);
+    const { min, max } = this.purchaseReturnRange;
+    return Number.isInteger(days) && days >= min && days <= max ? days : this.purchaseReturnDays;
   },
 
   // Kontrola na pozadí: perioda v minutách, daily = jednou denně ve zvolený čas (bez periody)
@@ -957,9 +1198,11 @@ const AlzaCore = {
 
     // sloučit nové hodnoty (discount, special, original, apod.)
     let productChanged = false;
-    for (const [k, v] of Object.entries(incoming)) {
+    for (const [k, value] of Object.entries(incoming)) {
       if (blockFromIncoming.has(k)) continue; // min/max/listId/lastUpdated NIKDY nepřebírat z incoming
-      if (v !== null && v !== undefined) {
+      const v = this.sanitizeRecordMeta(k, value);
+      if (v === undefined) continue; // Neplatný počet kusů / záruka – v záznamu zůstane původní
+      if (v !== null) {
         record[k] = v;
         productChanged = true;
       } else {
@@ -1052,6 +1295,19 @@ const AlzaCore = {
     }
     record.listId = listId ?? record.listId;
     return record;
+  },
+
+  // Metaúdaj nově načtené stránky ve tvaru, v jakém smí do záznamu ceny (mergePriceRecord) – stejná pravidla jako
+  // zápis z detailu produktu (AlzaStore setPageMeta, setWarranty); obojí smí volat content script. Vrací hodnotu
+  // k uložení, null = smazat (i neplatné ceny jiných stavů a množstevní slevy = produkt je nemá), undefined =
+  // nepřevzít (neplatný počet kusů nebo záruka). Ostatní klíče (ceny, noPrice, url) beze změny
+  sanitizeRecordMeta(key, value) {
+    if (value === null || value === undefined) return null;
+    if (key === "conditions") return this.sanitizeConditions(value);
+    if (key === "quantityTiers") return this.getQuantityTiers({ quantityTiers: value });
+    if (key === "packCount") return Number.isInteger(value) && value > 0 ? value : undefined;
+    if (key === "warranty") return Number.isInteger(value.m) && value.m > 0 && value.m <= 240 ? { m: value.m, b: Boolean(value.b) } : undefined;
+    return value;
   },
 
   // Oprava záznamu ceny uloženého před 2026.11.16 (jednorázová oprava v úložišti a import starší zálohy), kdy se
@@ -1187,9 +1443,79 @@ const AlzaCore = {
   // === Parsování stránky produktu ===
 
   // Cena z textu Alzy ("29 490,-", "1 299,90 €") bez znaménka – rozdíl ceny se znaménkem: parsePriceDifference,
-  // obecné číslo: toNumber. Desetinná je čárka (Alza tisíce odděluje mezerou)
+  // obecné číslo: toNumber. Česky, slovensky a maďarsky Alza tisíce odděluje mezerou a desetinná je čárka; v anglické
+  // verzi (i API objednávek pro účet s angličtinou) jsou tisíce s čárkou a desetinná tečka ("3,439,-", "1,299.90 €").
+  // Oddělovač tisíců: čárka i tečka, když jsou v textu obě (desetinný je ten poslední), čárka víckrát za sebou,
+  // nebo jediná čárka a za ní právě tři číslice (cena na tři desetinná místa na Alze není: Kč a Ft celé, € na dvě)
   parsePrice(priceText) {
-    return parseFloat(String(priceText).replace(/[^\d,.]/g, "").replace(",", "."));
+    const digits = String(priceText)
+      .replace(/[^\d,.]/g, "")
+      .replace(/^[,.]+|[,.]+$/g, ""); // „,-“ na konci ceny
+    const commas = digits.split(",").length - 1;
+    const dots = digits.split(".").length - 1;
+    if (commas > 0 && dots > 0) {
+      const decimal = digits.lastIndexOf(",") > digits.lastIndexOf(".") ? "," : ".";
+      return parseFloat(digits.replaceAll(decimal === "," ? "." : ",", "").replace(decimal, "."));
+    }
+    if (commas > 1 || (commas === 1 && /^[1-9]\d{0,2},\d{3}$/.test(digits))) return parseFloat(digits.replaceAll(",", ""));
+    if (dots > 1) return parseFloat(digits.replaceAll(".", ""));
+    return parseFloat(digits.replace(",", "."));
+  },
+
+  // Ceny uložené do 2026.12.3 z anglické verze Alzy: parsePrice četl čárku tisíců jako desetinnou („3,439,-“ jako
+  // 3,439 Kč, „1,000,-“ jako 1 Kč). Oprava při další kontrole produktu: uložená cena pod 1 000, která vynásobená
+  // tisícem padne do ±50 % některé z nově načtených cen, je tisícina skutečné ceny. Skutečná cena se tisíckrát
+  // nezmění a cena 999 (správně uložená) po vynásobení k ceně 1 049 nesedí. references = nově načtené ceny
+  isThousandsMisread(value, references) {
+    return typeof value === "number" && value > 0 && value < 1000 && references.some((reference) => reference > 0 && Math.abs(value * 1000 - reference) <= reference * 0.5);
+  },
+
+  // Nově načtené ceny (ceny stránky, mapa typ → cena, nebo záznam) jako seznam čísel pro isThousandsMisread
+  getThousandsReferences(prices) {
+    return Object.values(this.toPriceMap(prices || {})).filter((value) => value > 0);
+  },
+
+  // Opraví tisíciny v historii produktu (mění entries) podle nově načtených cen; vrací počet opravených hodnot
+  repairThousandsHistory(entries, prices) {
+    const references = this.getThousandsReferences(prices);
+    if (references.length === 0 || !Array.isArray(entries)) return 0;
+    let repaired = 0;
+    entries.forEach((entry) => {
+      Object.entries(entry?.p && typeof entry.p === "object" ? entry.p : {}).forEach(([type, value]) => {
+        if (!this.isThousandsMisread(value, references)) return;
+        entry.p[type] = Math.round(value * 1000 * 100) / 100;
+        repaired++;
+      });
+    });
+    return repaired;
+  },
+
+  // Totéž v záznamu ceny (mění record): ceny podle typů, minimum / maximum, ceny šipky změny, ceny jiných stavů
+  // a množstevní slevy. Vrací počet opravených hodnot
+  repairThousandsRecord(record, prices) {
+    const references = this.getThousandsReferences(prices);
+    if (references.length === 0 || !record || typeof record !== "object") return 0;
+    let repaired = 0;
+    const fix = (value) => {
+      if (!this.isThousandsMisread(value, references)) return value;
+      repaired++;
+      return Math.round(value * 1000 * 100) / 100;
+    };
+    Object.entries(record).forEach(([key, value]) => {
+      if (this.metaKeys.includes(key)) return;
+      if (typeof value === "number") record[key] = fix(value);
+      else if (value && typeof value === "object" && typeof value.price === "number") value.price = fix(value.price);
+    });
+    ["minPrice", "maxPrice", "maxLowestPrice"].forEach((key) => {
+      if (record[key] && typeof record[key] === "object") record[key].value = fix(record[key].value);
+    });
+    ["oldLowestPrice", "newLowestPrice"].forEach((key) => {
+      if (typeof record[key] === "number") record[key] = fix(record[key]);
+    });
+    const conditionPrices = record.conditions?.prices;
+    if (conditionPrices && typeof conditionPrices === "object") Object.keys(conditionPrices).forEach((key) => (conditionPrices[key] = fix(conditionPrices[key])));
+    if (Array.isArray(record.quantityTiers)) record.quantityTiers.forEach((tier) => Array.isArray(tier) && (tier[2] = fix(tier[2])));
+    return repaired;
   },
 
   // Cena z detailu produktu: prázdný nebo nečíselný text („Zdarma“) = žádná cena, ne NaN / 0 (jako ve výpisu)
@@ -1572,6 +1898,15 @@ const AlzaCore = {
     return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
   },
 
+  // Stejná data (objekty a pole do hloubky) bez ohledu na pořadí klíčů – úložiště ho nezaručuje a porovnání
+  // textů JSON by kvůli němu hlásilo změnu, která není
+  isSameData(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && this.isSameData(a[key], b[key]));
+  },
+
   // Prodejní cena = nejnižší z nabízených cen ({ typ: cena }), null = produkt se neprodává
   getLowestPrice(priceMap) {
     const values = Object.values(priceMap || {});
@@ -1641,7 +1976,7 @@ const AlzaCore = {
   },
 
   // Koupené zboží z detailu objednávky (API „Moje objednávky“, parts[].items[]): [{ key, url, name, image, price,
-  // count, boughtAt, returnUntil }] – price = cena za kus („428 Kč/ks“), returnUntil = boughtAt + purchaseReturnDays.
+  // count, boughtAt, returnUntil }] – price = cena za kus („428 Kč/ks“), returnUntil = boughtAt + returnDays (lhůta z nastavení).
   // Objednávka s jediným zbožím: záporné řádky (slevový kód je zvláštní řádek objednávky) se odečtou od ceny –
   // kromě těch, které jen ruší cenu služby (doprava 69 + sleva na dopravné −69). S víc zbožím jen procentní sleva
   // k položce, kterou jde jednoznačně přiřadit podle částky (parseOrderDiscountPercent).
@@ -1650,7 +1985,7 @@ const AlzaCore = {
   // radilo „vraťte a kupte znovu“. includeReturned = i s ním (Moje nákupy potřebují jeho cenu, aby ji odečetly
   // z výdajů; části-dobropisy si vynechají samy)
   giftVoucherLine: /dárkov|darčekov|ajándék|gift/i, // Řádek objednávky s dárkovým šekem (stejný vzor jako matchVoucherUses)
-  parseOrderPurchases(detail, domainKey, { includeReturned = false } = {}) {
+  parseOrderPurchases(detail, domainKey, { includeReturned = false, returnDays = this.purchaseReturnDays } = {}) {
     const origin = this.domains[domainKey]?.origin;
     const result = [];
     const allParts = Array.isArray(detail?.parts) ? detail.parts : [];
@@ -1698,7 +2033,7 @@ const AlzaCore = {
           price,
           count: Number(item.count) || 1,
           boughtAt,
-          returnUntil: boughtAt + this.purchaseReturnDays * this.dayMs,
+          returnUntil: boughtAt + returnDays * this.dayMs,
         });
       });
     });
@@ -2054,6 +2389,22 @@ const AlzaCore = {
     if (now >= until) return { state: verified ? "extended" : "expired", until, daysLeft };
     if (buy.claim === false && buy.at) return { state: "none", until, daysLeft };
     return { state: daysLeft <= this.warrantyReminderDays ? "ending" : "active", until, daysLeft };
+  },
+
+  // Domény, kde Moje nákupy mají částky přečtené z anglické verze Alzy jako tisíciny (parsePrice do 2026.12.3:
+  // „4,108 Kč“ = 4,108 Kč). Poznají se podle desetinných míst, která Alza nemá: částka objednávky v Kč / Ft
+  // necelá, v € na víc než dvě místa; cena kusu na víc než dvě místa (po odečtení slevy se zaokrouhluje na dvě).
+  // owned / orders = storageKeys.owned / ownedOrders
+  getThousandsMisreadOwnedDomains(owned, orders) {
+    const places = (value, digits) => typeof value === "number" && value > 0 && value < 1000 && Math.abs(value * 10 ** digits - Math.round(value * 10 ** digits)) > 1e-6;
+    return Object.keys(this.domains).filter((domainKey) => {
+      const totalDigits = this.domains[domainKey].currency === "€" ? 2 : 0;
+      const totals = orders?.[domainKey] && typeof orders[domainKey] === "object" ? Object.values(orders[domainKey]) : [];
+      if (totals.some((order) => Array.isArray(order) && places(order[1], totalDigits))) return true;
+      return Object.values(owned && typeof owned === "object" ? owned : {}).some(
+        (product) => product?.domain === domainKey && Array.isArray(product.buys) && product.buys.some((buy) => places(buy?.p, 2))
+      );
+    });
   },
 
   // Objednávky, jejichž detail je potřeba načíst: nákupy z posledních ownedDetailMonths bez detailu (nebo s detailem
@@ -2903,29 +3254,136 @@ const AlzaCore = {
 
   // Slova, za kterými v názvu následuje značka zařízení, pro které produkt je („Kryt pro Apple iPhone“), ne výrobce
   brandCompatibilityWords: new Set("pro pre na k ke do s se for with to für az a".split(" ")),
+  // Z nich ta, která říkají „určeno pro“: za nimi bývá ještě obecné slovo a teprve pak značka zařízení („Kryt na
+  // mobil Samsung…“, „Pouzdro pro notebooky Apple…“). U ostatních („s“, „a“, „do“) by se tak ztratil i výrobce
+  // („Sada s nabíječkou Baseus“, „Klávesnice a myš Logitech“)
+  brandPurposeWords: new Set("pro pre na for für".split(" ")),
 
-  // Značka produktu podle seznamu značek, který výpis Alzy sám nabízí ve filtru „Značka“ (#producers – čte ho
-  // listing-memory.js): značka, která je v názvu celým slovem nejdřív, při shodě místa ta delší („New Balance“ před
-  // „New“). Výskyt za slovem „pro“, „na“, „for“… se přeskočí (značka zařízení, ne výrobce). Řeší víceslovné značky
-  // („Mobile Origin“, „Tempered Glass Protector“) i názvy začínající obecným slovem („Tvrzené sklo AlzaGuard…“).
-  // { key, name (jak ji píše Alza) } nebo null (seznam chybí nebo žádná značka v názvu není)
-  findProducerBrand(name, producers) {
-    if (!Array.isArray(producers) || producers.length === 0) return null;
-    const text = this.getBrandKey(name);
+  // Slovo bez interpunkce na okrajích: „(pro“ → „pro“, „15)“ → „15“, samotná interpunkce („/“) → „“
+  trimBrandWord(word) {
+    return word.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, "");
+  },
+
+  // Je slovo názvu spojka ze seznamu? Jen psaná malými písmeny (první slovo názvu i s velkým): „Pro“, „SE“, „S“
+  // a „A“ uvnitř názvu bývají označení modelu („iPhone 15 Pro“, „iPhone SE“). Anglické „For“ / „With“ a název celý
+  // velkými písmeny (caseless) platí i tak
+  isBrandLinkWord(set, word, first, caseless) {
+    const lower = word.toLocaleLowerCase("cs");
+    return set.has(lower) && (first || caseless || word === lower || /^(?:for|with|für)$/.test(lower));
+  },
+
+  // Značka připravená k hledání v názvech: { key, name (jak ji píše Alza) }; null = jedno písmeno nebo bez písmen
+  toBrandEntry(name) {
+    const key = this.getBrandKey(name);
+    return key.length >= 2 && /\p{L}/u.test(key) ? { key, name: String(name).replace(/\s+/g, " ").trim() } : null;
+  },
+
+  // Seznam značek připravený k hledání jednou pro všechny názvy (listing-memory.js readProducers): klíče značek se
+  // nepočítají znovu u každé dlaždice. Už připravený seznam vrací beze změny
+  preparedBrandLists: new WeakSet(),
+  prepareBrands(names) {
+    if (!Array.isArray(names)) return [];
+    if (this.preparedBrandLists.has(names)) return names;
+    const entries = names.map((name) => this.toBrandEntry(name)).filter(Boolean);
+    this.preparedBrandLists.add(entries);
+    return entries;
+  },
+
+  // Uložené skryté značky (storageKeys.hiddenBrands) jako seznam k hledání v názvech: key = klíč k hledání, id = klíč
+  // v úložišti, startOnly = klíč, který sám celá značka není („new“, „the“, „dr.“ – uložený starším způsobem,
+  // getLegacyBrandKey) a platí proto jen na začátku názvu. Počítá se jednou pro objekt z úložiště (po změně přijde nový)
+  storedBrandLists: new WeakMap(),
+  getStoredBrandEntries(brands) {
+    const ids = Object.keys(brands);
+    const cached = this.storedBrandLists.get(brands);
+    if (cached?.count === ids.length) return cached.entries;
+    const entries = ids
+      .map((id) => ({ key: this.getBrandKey(id), id, name: brands[id]?.name || id }))
+      .filter(({ key }) => key.length >= 2 && /\p{L}/u.test(key))
+      .map((entry) => ({ ...entry, startOnly: this.brandPrefixes.has(entry.key.replace(/\.$/, "")) }));
+    this.storedBrandLists.set(brands, { count: ids.length, entries });
+    return entries;
+  },
+
+  // Název rozebraný pro hledání značek: text = klíč názvu (getBrandKey), words = jeho slova tak, jak jsou napsaná
+  // (velikost písmen odliší obecné slovo od značky a modelu), bez interpunkce na okrajích; sized = název začíná
+  // úhlopříčkou, caseless = název nemá malá písmena
+  parseBrandName(name) {
+    const clean = String(name || "").replace(/[®™©]/g, "").replace(/\s+/g, " ").trim();
+    const raw = clean.split(" ");
+    return {
+      text: clean.toLocaleLowerCase("cs"),
+      words: raw.map((word) => this.trimBrandWord(word)),
+      sized: raw.length > 1 && this.brandSizePattern.test(raw[0]),
+      caseless: !/\p{Ll}/u.test(clean),
+    };
+  },
+
+  // Je značka na místě slova č. index značkou zařízení, pro které produkt je, ne výrobcem? Hned před ní je spojka
+  // („pro Apple“, „(pro Apple“), nebo „určeno pro“ a nejvýš dvě obecná slova malými písmeny („na mobil Samsung“,
+  // „pro mobilní telefony Apple“). Slovo s velkým písmenem nebo číslicí (model, jiná značka) hledání ukončí –
+  // „… pro Apple iPhone 15 Spigen“ je Spigen výrobce. Cena: „Držák na kolo Thule“ výrobce nepozná (raději žádná
+  // značka než skrytí cizího příslušenství se značkou zařízení)
+  isDeviceBrandAt({ words, caseless }, index) {
+    let generic = 0;
+    for (let at = index - 1; at >= 0; at--) {
+      const word = words[at];
+      if (!word) continue; // Samotná interpunkce
+      if (this.isBrandLinkWord(generic === 0 ? this.brandCompatibilityWords : this.brandPurposeWords, word, at === 0, caseless)) return true;
+      if (generic === 2 || !/^\p{Ll}+$/u.test(word)) return false;
+      generic++;
+    }
+    return false;
+  },
+
+  // Stojí slovo č. index tam, kde názvy mívají výrobce? Na začátku názvu (za úhlopříčkou), za obecným označením
+  // zboží – první slovo a za ním jen slova malými písmeny („Tvrzené sklo AlzaGuard“) – nebo kdekoli za takovým
+  // označením se spojkou „určeno pro“ („Kryt na mobil Samsung Galaxy S24 Spigen“). Jinde je značka nejspíš zařízení,
+  // pro které produkt je („Spigen Liquid Air Samsung Galaxy S24“ není od Samsungu). Jedno slovo před značkou
+  // nestačí – bývá to druh zboží i jiná značka („Kryt AlzaGuard“ × „PanzerGlass Samsung Galaxy S24“)
+  isBrandPosition({ words, sized, caseless }, index) {
+    const before = words.slice(sized ? 1 : 0, index).filter(Boolean);
+    if (before.length === 0) return true;
+    const purpose = before.findIndex((word, at) => this.isBrandLinkWord(this.brandPurposeWords, word, at === 0, caseless));
+    const head = purpose < 0 ? before : before.slice(0, purpose);
+    if (head.length < (purpose < 0 ? 2 : 1) || !/^\p{L}+$/u.test(head[0])) return false;
+    return head.slice(1).every((word) => /^\p{Ll}+$/u.test(word));
+  },
+
+  // Nejlepší výskyt značky ze seznamu (prepareBrands, getStoredBrandEntries) v rozebraném názvu (parseBrandName):
+  // celým slovem a ne jako značka zařízení (isDeviceBrandAt); ten, který je v názvu nejdřív, při shodě místa delší
+  // („New Balance“ před „New“). strict = značku nepotvrzuje filtr výpisu: musí stát na místě výrobce
+  // (isBrandPosition), značka s startOnly jen na začátku názvu. { index, length, entry } nebo null
+  findBrandMatch(parsed, entries, strict = false) {
+    const { text } = parsed;
     const isWordChar = (char) => Boolean(char) && /[\p{L}\d]/u.test(char);
     let best = null;
-    producers.forEach((producer) => {
-      const key = this.getBrandKey(producer);
-      if (key.length < 2 || !/\p{L}/u.test(key)) return;
+    entries.forEach((entry) => {
+      const { key } = entry;
       for (let index = text.indexOf(key); index >= 0; index = text.indexOf(key, index + 1)) {
+        if (best && index > best.index) break;
         if (isWordChar(text[index - 1]) || isWordChar(text[index + key.length])) continue;
-        const before = text.slice(0, index).trim().split(" ").pop();
-        if (this.brandCompatibilityWords.has(before)) continue;
-        if (!best || index < best.index || (index === best.index && key.length > best.key.length)) best = { index, key, name: String(producer).replace(/\s+/g, " ").trim() };
+        const before = text.slice(0, index);
+        const word = before.split(" ").length - 1;
+        // Značka přilepená k předchozímu slovu („Samsung/Apple“, „pro-Apple“): slova před ní nejsou oddělená mezerou
+        const glued = this.trimBrandWord(before.slice(before.lastIndexOf(" ") + 1));
+        if (glued ? strict || this.brandCompatibilityWords.has(glued) : this.isDeviceBrandAt(parsed, word)) continue;
+        if (strict && !glued && !(entry.startOnly ? word === (parsed.sized ? 1 : 0) : this.isBrandPosition(parsed, word))) continue;
+        if (!best || index < best.index || key.length > best.length) best = { index, length: key.length, entry };
         break;
       }
     });
-    return best ? { key: best.key, name: best.name } : null;
+    return best;
+  },
+
+  // Značka produktu podle seznamu značek, který výpis Alzy sám nabízí ve filtru „Značka“ (#producers – čte ho
+  // listing-memory.js): značka, která je v názvu celým slovem nejdřív, při shodě místa ta delší („New Balance“ před
+  // „New“). Značka zařízení za slovem „pro“, „na“, „for“… se přeskočí (isDeviceBrandAt). Řeší víceslovné značky
+  // („Mobile Origin“, „Tempered Glass Protector“) i názvy začínající obecným slovem („Tvrzené sklo AlzaGuard…“).
+  // { key, name (jak ji píše Alza) } nebo null (seznam chybí nebo žádná značka v názvu není)
+  findProducerBrand(name, producers) {
+    const match = this.findBrandMatch(this.parseBrandName(name), this.prepareBrands(producers));
+    return match ? { key: match.entry.key, name: match.entry.name } : null;
   },
 
   // Značka z názvu produktu ve výpisu: podle značek z filtru výpisu (findProducerBrand), jinak odhad ze začátku
@@ -2954,19 +3412,29 @@ const AlzaCore = {
     return /\p{L}/u.test(word) && word.length >= 2 ? word.toLocaleLowerCase("cs") : null;
   },
 
-  // Uložená skrytá značka, která skrývá produkt s tímto názvem: { key (klíč v brands), name } nebo null. Vedle dnešního
-  // klíče platí i klíč uložený starším způsobem (getLegacyBrandKey) – skrývá přesně to, co skrýval dřív („new“ dál
-  // skryje New Balance i New Era, dokud ho uživatel nevrátí), nic navíc. producers = značky z filtru výpisu:
-  // rozhoduje značka podle nich, pak odhad ze začátku názvu (značka skrytá na stránce bez filtru platí dál)
+  // Uložená skrytá značka, která skrývá produkt s tímto názvem: { key (klíč v brands), name } nebo null.
+  // Uložené značky se v názvu hledají přímo (findBrandMatch) – skrytí tak nezávisí na tom, jestli stránka má filtr
+  // „Značka“ (producers), ani na tom, jak byl klíč uložen: „alzaguard“ skryje „Tvrzené sklo AlzaGuard…“ i bez filtru,
+  // „the north“ uložené bez filtru skryje „The North Face…“ i tam, kde filtr zná celou značku. Skrývá uložená značka,
+  //   1. kterou filtr výpisu určil jako značku produktu (první značka filtru v názvu, která není značka zařízení),
+  //   2. nebo která v názvu stojí na místě výrobce (isBrandPosition) a žádná značka filtru není dřív – značka
+  //      zařízení za výrobcem neskrývá („Spigen Liquid Air Samsung Galaxy S24“ se skrytým Samsungem zůstane),
+  //   3. jinak odhad ze začátku názvu (jen když název žádnou známou značku nemá) a klíč uložený starším způsobem
+  //      (getLegacyBrandKey) – ten skrývá přesně to, co skrýval dřív („new“ dál skryje New Balance i New Era, dokud
+  //      ho uživatel nevrátí), nic navíc
   getHiddenBrand(brands, name, producers = null) {
     if (!brands || typeof brands !== "object") return null;
     const stored = (key, fallback) => (key && Object.hasOwn(brands, key) ? { key, name: brands[key]?.name || fallback } : null);
-    const known = this.findProducerBrand(name, producers);
+    const parsed = this.parseBrandName(name);
+    const known = this.findBrandMatch(parsed, this.prepareBrands(producers));
+    if (known && Object.hasOwn(brands, known.entry.key)) return stored(known.entry.key, known.entry.name);
+    const own = this.findBrandMatch(parsed, this.getStoredBrandEntries(brands), true);
+    if (own && (!known || own.index <= known.index)) return stored(own.entry.id, own.entry.name);
     // Název se známou značkou z filtru: odhad ze začátku názvu se nepoužije, kdyby ukazoval na jinou značku
     // („Tvrzené sklo AlzaGuard“ není značka „Tvrzené“) – starý klíč (první slovo) ale platí dál
-    const guess = this.getBrandFromName(name);
+    const guess = known ? null : this.getBrandFromName(name);
     const legacy = this.getLegacyBrandKey(name);
-    return stored(known?.key, known?.name) || (known ? null : stored(guess?.key, guess?.name)) || stored(legacy, legacy);
+    return stored(guess?.key, guess?.name) || stored(legacy, legacy);
   },
 
   // Je produkt skrytý? "product" / "brand" / null. hidden = storageKeys.hidden, brands = storageKeys.hiddenBrands; skrytá
@@ -3520,6 +3988,12 @@ const AlzaCore = {
   // (getEntryEnd) do začátku dalšího záznamu. Graf historie je kreslí jako pás „nesledováno“, tabulka jako řádek
   getHistoryGaps(entries) {
     return entries.map((entry, index) => ({ index, from: this.getEntryEnd(entries, index), to: entries[index + 1]?.t })).filter(({ from, to }) => to > from);
+  },
+
+  // Kolikrát se v historii změnila cena nebo dostupnost („Změn: N“ v dialogu historie). Stejný stav viděný po díře
+  // ve sledování je sice nový záznam (isHistoryGap), ale změna to není – počet záznamů minus jedna by ji započítal
+  countHistoryChanges(entries) {
+    return (entries || []).filter((entry, index) => index > 0 && (entry.a !== entries[index - 1].a || !this.isSamePriceMap(entry.p, entries[index - 1].p))).length;
   },
 
   // Nejnižší cena k zaplacení v posledních `days` dnech historie (cena platí až do další změny, nejdéle getEntryEnd;

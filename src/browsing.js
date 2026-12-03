@@ -129,6 +129,21 @@ const AlzaBrowsing = {
     this.scheduleFlush();
   },
 
+  // Právě zapnuté hlídání z dlaždice (listing-memory.js setWatched): cena dlaždice hned do historie jako výchozí bod
+  // první kontroly na pozadí – jinak by se zlevnění mezi kliknutím a první kontrolou neohlásilo. Zapisuje se i s vypnutým
+  // ukládáním při procházení (jako karta produktu po zapnutí hlídání), pak ale jen historie, ne přehled procházených
+  // (historyOnly). Pojistky jsou stejné jako u každého zápisu: dlaždice s cenou „od …“ nebo bez ceny nic (readItem),
+  // nepřihlášený a ceny bez DPH nic (write)
+  recordWatched(item) {
+    if (!this.state.domainKey || this.listPagePattern.test(window.location.pathname)) return Promise.resolve();
+    const product = this.readItem(item);
+    if (!product) return Promise.resolve();
+    const key = AlzaCore.getProductKey(this.state.domainKey, product.url);
+    const batch = new Map([[key, this.state.enabled ? product : { ...product, historyOnly: true }]]);
+    this.state.queue = this.state.queue.then(() => this.write(batch)).catch((error) => console.error("AllyZap – uložení ceny hlídaného produktu:", error));
+    return this.state.queue;
+  },
+
   scheduleFlush() {
     clearTimeout(this.state.flushTimeout);
     this.state.flushTimeout = setTimeout(() => this.flush(), this.flushDelayMs);

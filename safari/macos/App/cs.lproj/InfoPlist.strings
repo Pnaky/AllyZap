@@ -1,0 +1,5 @@
+/* Aplikace AllyZap v češtině. Podle složek *.lproj v aplikaci App Store pozná, které jazyky aplikace umí
+   (build.sh i tools/make-xcode.py je kopírují do Contents/Resources) */
+"CFBundleDisplayName" = "AllyZap";
+"CFBundleName" = "AllyZap";
+"NSHumanReadableCopyright" = "AllyZap © Jan Pňakovič, GNU GPL v3.0. Bez vztahu k Alza.cz a.s.";

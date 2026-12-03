@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title data-i18n="pageTitle">Nastavení – AllyZap</title>
+    <!-- Bez data-i18n: titulek záleží na zobrazeném pohledu (Moje data / Nastavení) – options.js updatePageTitle -->
+    <title>Nastavení – AllyZap</title>
     <link rel="stylesheet" href="../shared/page.css" />
     <style>
       /* Vzhled jako průvodce nastavením (src/welcome/): ploché pozadí podle systému (světlé / tmavé), bílé karty */
@@ -924,6 +925,12 @@
         color: var(--navy);
       }
 
+      /* Záhlaví jde řadit i z klávesnice – rámeček fokusu jako u tlačítek, dovnitř buňky (okraj tabulky ho neořízne) */
+      th.sortable:focus-visible {
+        outline: 2px solid rgba(38, 63, 106, 0.35);
+        outline-offset: -2px;
+      }
+
       .pager {
         display: flex;
         flex-wrap: wrap;
@@ -1275,8 +1282,10 @@
             <span data-i18n="tabLog">Logy běhů</span> <span class="tab-count" id="countLog"></span>
           </button>
         </div>
-        <!-- Novinky: tečka, dokud uživatel neviděl novinky nainstalované verze (renderNewsDot) -->
+        <!-- Ohodnotit: obchod podle prohlížeče (AlzaCore.getReviewStore, options.js applyStaticTexts).
+             Novinky: tečka, dokud uživatel neviděl novinky nainstalované verze (renderNewsDot) -->
         <div class="side-foot">
+          <a class="side-link" id="rateLink" target="_blank" rel="noopener" data-i18n="rateLink">Ohodnotit rozšíření</a>
           <a class="side-link" id="newsLink" href="../welcome/welcome.html#news" target="_blank" data-i18n="newsLink" data-i18n-title="newsLinkTitle">Co je nového</a>
           <a class="side-link" href="../welcome/welcome.html#check" target="_blank" data-i18n="welcomeLink" data-i18n-title="welcomeLinkTitle">Průvodce</a>
           <a class="side-link" id="helpLink" href="../help/help.html" target="_blank" data-i18n="helpLink" data-i18n-title="helpLinkTitle">Nápověda</a>
@@ -1323,6 +1332,24 @@
                 <span class="info" tabindex="0" role="note" data-i18n-tip="watchPurchasesTip">?</span></span
               >
               <span class="controls"><input type="checkbox" class="switch" name="watchPurchases" /></span>
+            </div>
+            <!-- Lhůta pro vrácení: výběr 14 / 30 / vlastní (bez name – ukládá se políčko purchaseReturnDays, viditelné jen u vlastní) -->
+            <div class="row">
+              <span class="label"
+                ><span id="returnDaysLabel" data-i18n="purchaseReturnDays">Lhůta pro vrácení</span>
+                <span class="info" tabindex="0" role="note" data-i18n-tip="purchaseReturnDaysTip">?</span></span
+              >
+              <span class="controls" id="returnDaysRow"
+                ><select id="purchaseReturnPreset" aria-labelledby="returnDaysLabel">
+                  <option value="14" data-i18n="returnDays14">14 dní (zákonná)</option>
+                  <option value="30" data-i18n="returnDays30">30 dní (Alza Premium)</option>
+                  <option value="custom" data-i18n="returnDaysCustom">vlastní</option>
+                </select>
+                <span id="returnDaysCustom" hidden
+                  ><input type="number" name="purchaseReturnDays" min="1" max="90" step="1" aria-labelledby="returnDaysLabel" />
+                  <span data-i18n="returnDaysUnit">dní</span></span
+                ></span
+              >
             </div>
           </div>
           <div class="settings-col">

@@ -7,7 +7,20 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ROOT = path.join(__dirname, "..");
-const HIDDEN_RULE = /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/;
+const PAGE_CSS = path.join(ROOT, "src/shared/page.css");
+// Pravidlo pro samotný atribut (začátek stylu nebo hned za jiným pravidlem) – „.row[hidden] { … }“ platí jen pro .row
+const HIDDEN_RULE = /(?:^|[{},>])\s*\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/;
+
+// Stránka pravidlo opravdu má: vlastní ve <style>, nebo přes <link rel="stylesheet"> vedoucí na src/shared/page.css.
+// Komentáře (HTML i CSS) se nepočítají – popup page.css jen zmiňuje v komentáři a prošel by i bez pravidla
+function hidesHidden(html, file) {
+  const code = html.replace(/<!--[\s\S]*?-->/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  const linksPageCss = [...code.matchAll(/<link\b[^>]*>/g)].some(([tag]) => {
+    const href = tag.match(/\bhref="([^"]+)"/)?.[1];
+    return /\brel="stylesheet"/.test(tag) && Boolean(href) && path.resolve(path.dirname(file), href) === PAGE_CSS;
+  });
+  return linksPageCss || HIDDEN_RULE.test(code);
+}
 
 function pages(directory) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -18,14 +31,24 @@ function pages(directory) {
 }
 
 test("každá stránka rozšíření skryje prvek s atributem hidden vždy", () => {
-  const pageCss = fs.readFileSync(path.join(ROOT, "src/shared/page.css"), "utf8");
+  const pageCss = fs.readFileSync(PAGE_CSS, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.match(pageCss, HIDDEN_RULE, "src/shared/page.css");
-  const missing = pages(path.join(ROOT, "src"))
-    .filter((file) => !file.includes(`${path.sep}offscreen${path.sep}`)) // bez zobrazení
-    .filter((file) => {
-      const html = fs.readFileSync(file, "utf8");
-      return !html.includes("shared/page.css") && !HIDDEN_RULE.test(html);
-    })
-    .map((file) => path.relative(ROOT, file));
+  const checked = pages(path.join(ROOT, "src")).filter((file) => !file.includes(`${path.sep}offscreen${path.sep}`)); // bez zobrazení
+  assert.ok(checked.length >= 7, "popup, nastavení, průvodce a nápověda ve 4 jazycích");
+  const missing = checked.filter((file) => !hidesHidden(fs.readFileSync(file, "utf8"), file)).map((file) => path.relative(ROOT, file));
   assert.deepStrictEqual(missing, [], "stránky bez pravidla [hidden] { display: none !important } (ani page.css)");
+});
+
+test("kontrola pravidla hidden: zmínka o page.css v komentáři ani odkaz jinam nestačí", () => {
+  const file = path.join(ROOT, "src/popup/popup.html");
+  const rule = "[hidden] {\n  display: none !important;\n}";
+  assert.ok(hidesHidden('<link rel="stylesheet" href="../shared/page.css" />', file));
+  assert.ok(hidesHidden('<link href="../shared/page.css" rel="stylesheet">', file));
+  assert.ok(hidesHidden(`<style>${rule}</style>`, file));
+  assert.ok(!hidesHidden("<style>/* Jako v src/shared/page.css */ .row { display: flex; }</style>", file));
+  assert.ok(!hidesHidden('<!-- <link rel="stylesheet" href="../shared/page.css" /> -->', file));
+  assert.ok(!hidesHidden(`<style>/* ${rule} */</style>`, file));
+  assert.ok(!hidesHidden('<link rel="stylesheet" href="shared/page.css" />', file), "adresa nevede na src/shared/page.css");
+  assert.ok(!hidesHidden('<link rel="preload" href="../shared/page.css" />', file));
+  assert.ok(!hidesHidden("<style>.row[hidden] { display: none !important; }</style><style>[hidden] { display: none; }</style>", file));
 });
