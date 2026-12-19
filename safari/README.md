@@ -64,6 +64,8 @@ Oprávnění `nativeMessaging` je jen v manifestu pro Safari – Chrome by ho p�
 | `src/safari/` | kód rozšíření jen pro Safari: `product-pages.js` (stránka na pozadí + udržení), `notifications.js` (notifikace přes aplikaci), `welcome-safari.js` (texty průvodce, výzva k přístupu na Alzu) |
 | `tools/prepare.py` | soubory rozšíření pro Safari: manifest a vložení skriptů do průvodce |
 | `tools/make-xcode.py` | Xcode projekt aplikace pro vydání do Mac App Storu, ze stejných zdrojáků jako `build.sh` |
+| `tools/info_plist.py` | Info.plist aplikace a rozšíření (kategorie, jazyky, minimální macOS, copyright) – jeden zdroj pro `build.sh` i `make-xcode.py` |
+| `tools/common.sh` | společné funkce `build.sh` a `release.sh`: verze z manifestu, kontrola syntaxe JavaScriptu (`jsc`) |
 | `macos/` | aplikace (okno s postupem a stavem, kliknutí na notifikaci), nativní část rozšíření (`SafariWebExtensionHandler.swift`), ikona |
 | `tests/` | testy ve WebKitu a nativní části |
 | `build.sh` | vlastní sestavení, podpis a instalace (bez Xcode) |

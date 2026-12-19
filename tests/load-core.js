@@ -50,7 +50,7 @@ function loadCore({ storage = {}, files = [] } = {}) {
   const chrome = createChromeMock(storage);
   const context = vm.createContext({ chrome, console, setTimeout, clearTimeout, URL, structuredClone });
   context.globalThis = context;
-  for (const file of ["src/shared/core.js", ...files]) {
+  for (const file of ["src/shared/core.js", "src/shared/extra.js", ...files.filter((file) => file !== "src/shared/extra.js")]) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
   }
   return { AlzaCore: context.AlzaCore, chrome, context };
@@ -86,7 +86,7 @@ function loadBackground({ storage = {}, now = null, alarms = {} } = {}) {
   Object.assign(chrome.runtime, { onInstalled: listener(), onStartup: listener(), onMessage: listener(), getPlatformInfo: async () => ({ os: "test" }) });
   Object.assign(chrome, {
     alarms: { get: async (name) => alarms[name], create: async () => {}, clear: async () => true, onAlarm: listener() },
-    action: { setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {}, setTitle: async () => {} },
+    action: { setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {}, setTitle: async () => {}, setIcon: async () => {} },
     tabs: { create: async () => ({}) },
     notifications: {
       async create(id, options) {
@@ -119,7 +119,7 @@ function loadBackground({ storage = {}, now = null, alarms = {} } = {}) {
   });
   context.globalThis = context;
   if (now !== null) vm.runInContext(`Date.now = () => ${Number(now)};`, context);
-  for (const file of ["src/shared/core.js", "src/shared/store.js", "src/shared/orders.js"]) {
+  for (const file of ["src/shared/core.js", "src/shared/extra.js", "src/shared/store.js", "src/shared/orders.js", "src/shared/year.js"]) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
   }
   vm.runInContext(

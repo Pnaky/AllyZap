@@ -26,9 +26,16 @@ Object.assign(AlzaPriceTracker, {
     });
   },
 
-  // Aktuální ceny: uložený záznam seznamu, jinak poslední záznam historie (produkt mimo seznamy),
-  // na detailu dosud nesledovaného produktu ceny ze stránky
+  // Aktuální ceny: na detailu produktu ceny ze stránky (s DPH – getProductPagePrices; záznam ceny přepisuje až seznam
+  // a kontrola na pozadí, detail zapisuje jen historii – „teď stojí“ by do další kontroly ukazovalo starou cenu),
+  // jinde uložený záznam seznamu, jinak poslední záznam historie (produkt mimo seznamy), na detailu dosud
+  // nesledovaného produktu ceny ze stránky
   getCurrentPriceMap(entries, productData) {
+    const pageUrl = this.state.product?.url;
+    if (pageUrl && productData?.url && AlzaCore.getProductId(productData.url) === AlzaCore.getProductId(pageUrl)) {
+      const page = AlzaCore.toPriceMap(this.getProductPagePrices());
+      if (Object.keys(page).length > 0) return page;
+    }
     const stored = productData ? AlzaCore.toPriceMap(productData) : {};
     if (Object.keys(stored).length > 0) return stored;
     if (entries.length === 0 && this.state.product) return AlzaCore.toPriceMap(this.getProductPagePrices());
@@ -37,7 +44,7 @@ Object.assign(AlzaPriceTracker, {
 
   // Cílová cena / cena k ní: u cíle za kus "2,50 Kč/ks (900 Kč)"
   formatTargetValue(price, target) {
-    return AlzaCore.formatTargetValue(price, target, this.getAlzaDomain(), this.state.uiLanguage || this.state.language);
+    return AlzaCore.formatTargetValue(price, target, this.getAlzaDomain(), this.state.uiLanguage || this.state.language, this.getDisplayVatRate());
   },
 
   // "Dosaženo – aktuálně …" / "Aktuálně …, chybí … (-x %)"; u cíle za kus v cenách za kus
@@ -50,20 +57,23 @@ Object.assign(AlzaPriceTracker, {
     }
     const missing = lowest - target.price;
     const packCount = AlzaCore.getTargetPackCount(target);
-    const missingText = packCount ? `${this.formatUnitPrice(missing / packCount)}/${this.translate("pieceUnit")}` : this.formatPrice(missing);
+    const missingText = packCount ? `${this.formatUnitPrice(this.toDisplayPrice(missing) / packCount)}/${this.translate("pieceUnit")}` : this.formatPriceDifference(lowest, target.price);
     return this.translate("targetMissing", this.formatTargetValue(lowest, target), missingText, Math.ceil((missing / lowest) * 100));
   },
 
   // packCount = cíl za kus (price je i tak celková cena balení), null = cíl na celou cenu
+  // product = { url, name, image } ze stránky – do úložiště jen ověřená adresa, zkrácený název a obrázek z CDN Alzy
   async saveTarget(product, price, lowest, packCount = null) {
-    const key = this.getProductKey(product.url);
+    const ref = AlzaCore.sanitizeProductRef(product, window.location.href);
+    if (!ref.url) throw new Error("AllyZap – cílová cena: adresa produktu není z Alzy");
+    const key = this.getProductKey(ref.url);
     const target = price !== null && {
       price,
       below: lowest !== null && lowest <= price, // už teď pod cílem → neohlašovat, až znovu klesne
-      url: product.url,
+      url: ref.url,
       domain: this.getAlzaDomain(),
-      name: product.name,
-      image: product.image,
+      name: ref.name,
+      image: ref.image,
       since: Date.now(), // u změny cíle zůstane původní (keep)
       ...(packCount && { unit: true, packCount }),
     };
@@ -102,7 +112,11 @@ Object.assign(AlzaPriceTracker, {
       unitSelect.appendChild(option);
     });
     unitSelect.value = AlzaCore.getTargetPackCount(target) ? "unit" : "total";
-    const toInputValue = (total) => (unitMode() ? String(Math.round((total / packCount) * 100) / 100) : String(total));
+    // Pole ukazuje cíl v režimu zobrazení (bez DPH, když ho Alza ukazuje), uloží se s DPH (fromDisplayPrice)
+    const toInputValue = (total) => {
+      const shown = this.toDisplayPrice(total);
+      return unitMode() ? String(Math.round((shown / packCount) * 100) / 100) : String(AlzaCore.roundShownPrice(shown, this.getAlzaDomain()));
+    };
     const setPlaceholder = () => {
       input.placeholder = lowest !== null ? toInputValue(unitMode() ? Math.floor(lowest * 90) / 100 : Math.floor(lowest * 0.9)) : "";
     };
@@ -124,24 +138,49 @@ Object.assign(AlzaPriceTracker, {
     }
 
     const reopen = () => this.openHistoryDialog(product, productData);
-    const save = async () => {
+    // Zápis se nepovedl: rozšíření bylo aktualizováno (osiřelá stránka) → upozornění s obnovením stránky, jinak hláška
+    // v řádku stavu (dialog zůstane otevřený se zadanou cenou)
+    const showFailure = (error, textKey) => {
+      console.error("AllyZap – cílová cena:", error);
+      if (!AlzaCore.isContextAlive()) this.showUpdateNotice();
+      status.textContent = this.translate(textKey);
+      status.classList.remove("alza-price-tracker-history-target-status--reached");
+      status.classList.add("alza-price-tracker-history-target-status--error");
+    };
+    let busy = false; // Druhý klik během zápisu nic neodešle
+    const run = async (write, textKey) => {
+      if (busy) return;
+      busy = true;
+      try {
+        await write();
+      } catch (error) {
+        showFailure(error, textKey);
+        return;
+      } finally {
+        busy = false;
+      }
+      reopen();
+    };
+    const save = () => {
       const value = AlzaCore.toNumber(input.value);
       if (!(value > 0)) {
         status.textContent = this.translate("targetInvalid");
         status.classList.add("alza-price-tracker-history-target-status--error");
         input.focus();
-        return;
+        return Promise.resolve();
       }
-      if (unitMode()) await this.saveTarget(product, value * packCount, lowest, packCount);
-      else await this.saveTarget(product, value, lowest);
-      reopen();
+      return run(
+        () => (unitMode() ? this.saveTarget(product, this.fromDisplayPrice(value * packCount), lowest, packCount) : this.saveTarget(product, this.fromDisplayPrice(value), lowest)),
+        "targetSaveFailed"
+      );
     };
 
+    // Zápis cílové ceny jen na skutečný klik / Enter uživatele (AlzaCore.onTrustedClick) – ne na událost od skriptu stránky
     const saveButton = this.createEl("button", "alza-price-tracker-history-target-button", this.translate("targetSave"));
     saveButton.type = "button";
-    saveButton.addEventListener("click", () => save().catch((error) => console.error("Error saving target price:", error)));
+    AlzaCore.onTrustedClick(saveButton, () => save());
     input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") saveButton.click();
+      if (event.key === "Enter" && event.isTrusted) save();
     });
 
     form.append(label, input, packCount ? unitSelect : this.createEl("span", "alza-price-tracker-history-target-currency", currency), saveButton);
@@ -153,11 +192,7 @@ Object.assign(AlzaPriceTracker, {
         this.translate("targetRemove")
       );
       removeButton.type = "button";
-      removeButton.addEventListener("click", () =>
-        this.saveTarget(product, null, lowest)
-          .then(reopen)
-          .catch((error) => console.error("Error removing target price:", error))
-      );
+      AlzaCore.onTrustedClick(removeButton, () => run(() => this.saveTarget(product, null, lowest), "targetRemoveFailed"));
       form.appendChild(removeButton);
     }
 
@@ -192,8 +227,12 @@ Object.assign(AlzaPriceTracker, {
 
     const lowest = AlzaCore.getLowestPrice(data.priceMap);
     const marker = AlzaIcons.prepend(this.createEl("span", "alza-price-tracker-target-marker alza-price-tracker-target-marker--icon"), "target", { tone: true });
-    marker.title = `${this.translate("targetLabel")}: ${this.formatTargetValue(target.price, target)}`;
-    if (lowest !== null) marker.title += `\n${this.getTargetStatus(target, lowest, data.priceMap)}`;
+    // Sazbou DPH produktu řádku (ceny bez DPH – volba v účtu Alzy)
+    marker.title = this.withVatRate(data.vatRate, () => {
+      const lines = [`${this.translate("targetLabel")}: ${this.formatTargetValue(target.price, target)}`];
+      if (lowest !== null) lines.push(this.getTargetStatus(target, lowest, data.priceMap));
+      return lines.join("\n");
+    });
     if (lowest !== null && lowest <= target.price) marker.classList.add("alza-price-tracker-target-marker--reached");
     // Terč vlevo, šipka hodnocení vždy těsně u ceny – ať jsou šipky v seznamu pod sebou; součet více kusů
     // (showQuantityTotal) zůstává úplně vlevo, zvoneček hlídání (watch.js) mezi ním a terčem

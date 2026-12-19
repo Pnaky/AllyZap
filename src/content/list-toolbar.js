@@ -77,7 +77,8 @@ Object.assign(AlzaPriceTracker, {
       while (row.parentElement !== container) row = row.parentElement;
       return row;
     });
-    return { container, items, rows, sortable: new Set(rows).size === rows.length };
+    // Data vykreslených řádků jednou za vykreslení lišty – souhrn, počty filtrů, filtr i řazení je čtou opakovaně
+    return { container, items, rows, datas: items.map((item) => this.getItemData(item)), sortable: new Set(rows).size === rows.length };
   },
 
   renderListToolbar() {
@@ -130,8 +131,11 @@ Object.assign(AlzaPriceTracker, {
     sortLabel.appendChild(select);
 
     controls.append(filters, sortLabel);
+    // Hlavička: souhrn vlevo, rozpočet seznamu vpravo (updateListBudget) – rozpočet nezabírá další řádek
+    const head = this.createEl("div", "alza-price-tracker-toolbar-head");
+    head.append(summary);
     const body = this.createEl("div", "alza-price-tracker-toolbar-body");
-    body.append(summary, controls);
+    body.append(head, controls);
     toolbar.append(AlzaCore.createToolbarLogo(document), body);
     return toolbar;
   },
@@ -141,7 +145,8 @@ Object.assign(AlzaPriceTracker, {
   },
 
   updateListSummary(toolbar, layout) {
-    const format = (price) => this.formatPrice(price);
+    // Součty už v režimu zobrazení – každá položka svou sazbou DPH (shown), proto formát bez dalšího převodu
+    const format = (price) => this.formatPrice(price, false);
     let total = 0; // K zaplacení: podle počtu kusů, i s množstevní slevou
     let afterRefund = 0; // Po vrácení cashbacku a výkupu
     let quantitySaving = 0;
@@ -150,18 +155,19 @@ Object.assign(AlzaPriceTracker, {
     let dropped = 0;
     let raised = 0;
 
-    layout.items.forEach((item) => {
-      const data = this.getItemData(item);
+    layout.items.forEach((item, index) => {
+      const data = layout.datas[index];
       const lowest = data ? AlzaCore.getLowestPrice(data.priceMap) : null;
       if (lowest === null) return;
       const quantity = parseInt(item.querySelector(this.selectors.quantityInput)?.value, 10) || 1;
       const payNow = AlzaCore.getPayNowPrice(data.priceMap) ?? lowest;
       const unitNow = AlzaCore.getQuantityUnitPrice(data.quantityTiers, payNow, quantity);
+      const shown = (price) => this.toDisplayPrice(price, data.vatRate ?? undefined);
       priced++;
-      total += unitNow * quantity;
-      afterRefund += (unitNow - (payNow - lowest)) * quantity; // cashback / výkup na kus
-      quantitySaving += (payNow - unitNow) * quantity;
-      listTotal += Math.max(...Object.values(data.priceMap)) * quantity;
+      total += shown(unitNow) * quantity;
+      afterRefund += shown(unitNow - (payNow - lowest)) * quantity; // cashback / výkup na kus
+      quantitySaving += shown(payNow - unitNow) * quantity;
+      listTotal += shown(Math.max(...Object.values(data.priceMap))) * quantity;
       if (data.change < 0) dropped++;
       if (data.change > 0) raised++;
     });
@@ -179,10 +185,12 @@ Object.assign(AlzaPriceTracker, {
     const hint = this.translate("summaryTotalHint", format(listTotal));
     if (summary.title !== hint) summary.title = hint;
 
-    toolbar.querySelectorAll(".alza-price-tracker-toolbar-chip").forEach((chip) => {
+    // Jen filtrační čipy – tlačítko Rozpočet má stejný vzhled, ale filtr nemá (bez [data-filter] by tu překreslení
+    // spadlo a rozpočet ani souhrn by se už neaktualizoval)
+    toolbar.querySelectorAll(".alza-price-tracker-toolbar-chip[data-filter]").forEach((chip) => {
       const { filter } = chip.dataset;
       const label = this.translate(`filter${filter[0].toUpperCase()}${filter.slice(1)}`);
-      const count = layout.items.filter((item) => this.matchesListFilter(filter, item, this.getItemData(item))).length;
+      const count = layout.items.filter((item, index) => this.matchesListFilter(filter, item, layout.datas[index])).length;
       this.setTextIfChanged(chip, filter === "all" ? label : `${label} (${count})`);
       // Prázdný filtr skrýt (kromě aktivního, ať jde vypnout)
       this.setTabClass(chip, "alza-price-tracker-hidden", filter !== "all" && count === 0 && this.state.listView.filter !== filter);
@@ -191,11 +199,137 @@ Object.assign(AlzaPriceTracker, {
 
     const select = toolbar.querySelector("select");
     if (select.value !== this.state.listView.sort) select.value = this.state.listView.sort;
+    this.updateListBudget(toolbar, priced > 0 ? total : null, format);
+  },
+
+  // Klíč rozpočtu podle seznamu v aktuální adrese – mezi seznamy (Košík, Elektro…) Alza přepíná bez načtení stránky,
+  // lišta zůstává a mění se jen listId, proto ho tlačítko zjišťuje až při kliknutí. null = stránka bez čísla seznamu
+  getListBudgetKey() {
+    const listId = new URLSearchParams(window.location.search).get("listId");
+    return listId && /^\d{1,15}$/.test(listId) ? `${this.getAlzaDomain()}_${listId}` : null;
+  },
+
+  // AllyZap Extra – rozpočet nákupního seznamu (storageKeys.listBudgets, klíč „<doména>_<číslo seznamu>“): ukazatel
+  // vedle souhrnu a tlačítko pro zadání. Jen se zapnutým Extra (state.extraOn – setupExtraLook) a jen u seznamu s číslem
+  updateListBudget(toolbar, total, format) {
+    const key = this.getListBudgetKey();
+    let box = toolbar.querySelector(".alza-price-tracker-budget");
+    if (!this.state.extraOn || !key) {
+      box?.remove();
+      return;
+    }
+    if (!box) {
+      box = this.createEl("div", "alza-price-tracker-budget");
+      const text = this.createEl("span", "alza-price-tracker-budget-text");
+      const bar = this.createEl("span", "alza-price-tracker-budget-bar");
+      bar.append(this.createEl("i"));
+      const button = this.createEl("button", "alza-price-tracker-toolbar-chip", this.translate("budgetButton"));
+      button.type = "button";
+      button.title = this.translate("budgetHint");
+      button.addEventListener("click", (event) => {
+        if (!event.isTrusted) return;
+        const key = this.getListBudgetKey();
+        if (key) this.openBudgetDialog(key, format);
+      });
+      box.append(text, bar, button);
+      toolbar.querySelector(".alza-price-tracker-toolbar-head")?.append(box);
+    }
+    this.state.listBudgetTotal = total; // Pro dialog rozpočtu („Seznam teď stojí …“)
+    const budget = this.state.listBudgets?.[key]?.amount || 0;
+    const text = box.querySelector(".alza-price-tracker-budget-text");
+    const bar = box.querySelector(".alza-price-tracker-budget-bar");
+    bar.hidden = !budget || total === null;
+    if (!budget || total === null) {
+      this.setTextIfChanged(text, "");
+      box.classList.remove("alza-price-tracker-budget--over");
+      return;
+    }
+    const over = total > budget;
+    this.setTextIfChanged(text, this.translate(over ? "budgetOver" : "budgetLeft", format(budget), format(Math.abs(budget - total))));
+    box.classList.toggle("alza-price-tracker-budget--over", over);
+    bar.firstElementChild.style.width = `${Math.min(100, Math.round((total / budget) * 100))}%`;
+  },
+
+  // Dialog rozpočtu ve společném dialogu rozšíření (AlzaDialog, src/shared/dialog.js – místo systémového okna „Web
+  // www.alza.cz říká“): částka s měnou, kolik seznam stojí teď, Uložit / Zrušit rozpočet. Enter uloží, Esc zavře.
+  // Částku čte AlzaCore.parseBudgetAmount (i „15 000“ nebo „15 000 Kč“); prázdné pole rozpočet zruší
+  openBudgetDialog(key, format) {
+    document.querySelector(".alza-price-tracker-budget-dialog")?.remove();
+    const current = this.state.listBudgets?.[key]?.amount || null;
+    const form = this.createEl("form", "alza-price-tracker-history-target-form");
+    const label = AlzaIcons.prepend(this.createEl("label", "alza-price-tracker-history-target-label", this.translate("budgetLabel")), "bag");
+    const input = this.createEl("input", "alza-price-tracker-history-target-input");
+    input.id = "alza-price-tracker-budget-input";
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.autocomplete = "off";
+    label.htmlFor = input.id;
+    // Částka s oddělovači tisíců jako na Alze („150 000“) – parseBudgetAmount je přečte
+    if (current) input.value = current.toLocaleString(AlzaCore.domains[this.getAlzaDomain()]?.locale || "cs-CZ");
+    const save = this.createEl("button", "alza-price-tracker-history-target-button", this.translate("budgetSave"));
+    save.type = "submit";
+    form.append(label, input, this.createEl("span", "alza-price-tracker-budget-currency", this.state.currencySymbol), save);
+    const total = this.state.listBudgetTotal;
+    const status = this.createEl("div", "alza-price-tracker-history-target-status", total !== null && total !== undefined ? this.translate("budgetNow", format(total)) : this.translate("budgetHint"));
+    // Uložení / zrušení: dialog se zavře až po úspěšném zápisu. Při chybě zůstane otevřený s hláškou v řádku stavu;
+    // rozšíření mezitím aktualizované (osiřelá stránka) → upozornění s obnovením stránky
+    let busy = false;
+    const store = async (amount, failedKey) => {
+      if (busy) return;
+      busy = true;
+      try {
+        await this.saveListBudget(key, amount);
+      } catch (error) {
+        console.error("AllyZap – rozpočet seznamu:", error);
+        if (!AlzaCore.isContextAlive()) this.showUpdateNotice();
+        status.textContent = this.translate(failedKey);
+        status.classList.add("alza-price-tracker-history-target-status--error");
+        return;
+      } finally {
+        busy = false;
+      }
+      close();
+    };
+    if (current) {
+      const remove = AlzaDialog.button(this.translate("budgetRemove"), "secondary");
+      AlzaCore.onTrustedClick(remove, () => store(null, "budgetRemoveFailed"));
+      form.append(remove);
+    }
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const amount = AlzaCore.parseBudgetAmount(input.value);
+      // Prázdné pole rozpočet zruší, nečitelná částka nic nezmění
+      if (amount === null && input.value.trim() !== "") {
+        status.textContent = this.translate("budgetInvalid");
+        status.classList.add("alza-price-tracker-history-target-status--error");
+        input.focus();
+        return;
+      }
+      store(amount, amount === null ? "budgetRemoveFailed" : "budgetSaveFailed");
+    });
+    // Fokus do pole s označenou částkou – nová částka ji rovnou přepíše
+    const { section, close } = AlzaDialog.open({
+      title: this.translate("budgetTitle"),
+      className: "alza-price-tracker-budget-dialog",
+      closeLabel: this.translate("close"),
+      focus: () => {
+        input.focus();
+        input.select();
+      },
+    });
+    section.append(form, status);
+  },
+
+  // Uloží (amount) nebo zruší (null) rozpočet seznamu – překreslení přijde ze změny úložiště (setupExtraLook). Chybu
+  // zápisu vyhodí – dialog ji ukáže (openBudgetDialog)
+  saveListBudget(key, amount) {
+    const change = amount ? { set: { [key]: { amount, at: Date.now() } } } : { remove: [key] };
+    return AlzaStore.run({ type: "patchMap", key: AlzaCore.storageKeys.listBudgets, ...change });
   },
 
   applyListView(layout) {
     const { filter, sort } = this.state.listView;
-    const dataOf = (index) => this.getItemData(layout.items[index]);
+    const dataOf = (index) => layout.datas[index];
 
     layout.rows.forEach((row, index) => {
       // Řádky a kontejner patří Alze – atribut, ne naše třída (isOwnMutation by jinak bral změny uvnitř za naše)

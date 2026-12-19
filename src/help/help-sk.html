@@ -2,6 +2,10 @@
 <html lang="sk">
   <head>
     <meta charset="UTF-8" />
+    <!-- Vzhled rozšíření (podle systému / světlý / tmavý): engine Tmavé Alzy + src/shared/ui-theme.js – hned při načítání -->
+    <link rel="stylesheet" href="../../css/dark-alza.css" />
+    <script src="../dark-alza.js"></script>
+    <script src="../shared/ui-theme.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Nápoveda – AllyZap</title>
     <link rel="stylesheet" href="../shared/page.css" />
@@ -34,6 +38,7 @@
         <a href="#za-kus">Cena za kus</a>
         <a href="#moje-nakupy">Moje nákupy</a>
         <a href="#poukazy">Kódy a poukazy</a>
+        <a href="#extra">AllyZap Extra</a>
         <a href="#nastaveni">Nastavenia a dáta</a>
         <a href="#faq">Časté otázky</a>
       </nav>
@@ -44,7 +49,7 @@
         <p class="tip">Po aktualizácii s novou voľbou sa sama otvorí stránka <strong><span data-icon="news"></span> Čo je nové</strong>: stručne, čo pribudlo, a nové voľby nazeleno so štítkom Nové – zapnúť alebo vypnúť ich ide hneď. Pri ostatných aktualizáciách svieti v okne rozšírenia zelená značka Novinky. Novinky otvoríte kedykoľvek odkazom <span data-icon="news"></span> Čo je nové v nastaveniach (vľavo dole) alebo zelenou značkou v okne rozšírenia.</p>
         <ol>
           <li><strong>Prihláste sa na Alze.</strong> Ceny sa ukladajú len prihláseným – Alza ukazuje každému iné ceny (AlzaPlus+, benefity, B2B).</li>
-          <li><strong>Majte zapnuté ceny s DPH.</strong> S voľbou „Zobrazovať ceny bez DPH“ sa ceny neukladajú, aby sa nepomiešali.</li>
+          <li><strong>Ceny bez DPH:</strong> so zapnutou voľbou „Zobrazovať ceny bez DPH“ (účet na Alze) ukazuje rozšírenie ceny bez DPH rovnako ako Alza – v zozname, na detaile, v grafe, popupe aj notifikáciách. Históriu ukladá s DPH, takže sa po vypnutí voľby nič nepomieša. Zatiaľ len na alza.cz; na alza.sk a alza.hu sa s touto voľbou ceny neukladajú.</li>
           <li><strong>Otvorte nákupný zoznam</strong> (Môj účet → Nákupné zoznamy). Rozšírenie pri každej položke načíta všetky ceny a začne si viesť históriu.</li>
           <li><strong>Zapnite sledovanie</strong> – rozšírenie potom zoznam pravidelne kontroluje (predvolene každú hodinu) aj so zatvorenou Alzou a ozve sa, keď niečo zlacnie.</li>
         </ol>
@@ -142,7 +147,8 @@
         <h3>Rovnaký produkt v inom stave</h3>
         <p>Alza predáva niektoré produkty aj rozbalené alebo zánovné (každý stav je samostatný produkt). Keď je iný stav lacnejší ako najnižšia cena, ktorú za tento kus zaplatíte (aj s AlzaPlus+ a benefitom), uvidíte to v karte na detaile a po prejdení myšou na cenu v zozname (napr. „Lacnejšie v inom stave: Zánovný 251,99 € (o 9,00 € lacnejšie)“); v zozname je aj filter <em>Iný stav lacnejšie</em>.</p>
         <h3>Filter zliav v kategóriách</h3>
-        <p>V ľavom paneli filtrov (blok AllyZap hore) vyberte <strong>Zľava aspoň X %</strong> alebo zaškrtnite <strong>Len s kupónom</strong> (cena s AlzaPlus+ alebo so zľavovým kódom), <strong>S množstevnou zľavou</strong> („Kúp viac, zaplať menej“) či <strong>Len sledované</strong> (produkty, ktoré sledujete – aj cez zoznam, po nákupe alebo s cieľovou cenou). Rozšírenie načíta celý výpis (do 500 produktov) a skryje produkty, ktoré nevyhovujú. Zľavu počíta z najnižšej ceny, ktorú zaplatíte – aj s AlzaPlus+ a zľavovým kódom. Pri produktoch s históriou ju porovná s obvyklou cenou, takže prečiarknutá cena, ktorá dlho neplatila, zľavu nenafúkne; pri ostatných s prečiarknutou cenou Alzy. Väčší výpis (kategórie majú aj desaťtisíce produktov) sa sám nenačítava – filter prejde načítané produkty, ďalšie pridá tlačidlo „Načítať ďalších 480“. Na výber zo všetkých výpis zúžte filtrami Alzy (podkategória, cena, výrobca) – keď má do 500 produktov, načíta sa celý. Pri filtri „Zľava aspoň X %“ vo veľkom výpise pomôže záložka zoradenia Alzy „Podľa zľavy“: najviac zlacnené produkty sú na začiatku, takže už prvé načítané dávky obsahujú tie s najvyššou zľavou (Alza ju počíta z prečiarknutej ceny, poradie preto nemusí presne zodpovedať zľave rozšírenia). Vypnúť sa dá v nastaveniach (Výpisy kategórií → Filter zliav).</p>
+        <p>V ľavom paneli filtrov (blok AllyZap hore) vyberte <strong>Zľava aspoň X %</strong> alebo zaškrtnite <strong>S množstevnou zľavou</strong> („Kúp viac, zaplať menej“) či <strong>Len sledované</strong> (produkty, ktoré sledujete – aj cez zoznam, po nákupe alebo s cieľovou cenou). Rozšírenie načíta celý výpis (do 500 produktov) a skryje produkty, ktoré nevyhovujú. Zľavu počíta z najnižšej ceny, ktorú zaplatíte – aj s AlzaPlus+ a zľavovým kódom. Pri produktoch s históriou ju porovná s obvyklou cenou, takže prečiarknutá cena, ktorá dlho neplatila, zľavu nenafúkne; pri ostatných s prečiarknutou cenou Alzy. Väčší výpis (kategórie majú aj desaťtisíce produktov) sa sám nenačítava – filter prejde načítané produkty, ďalšie pridá tlačidlo „Načítať ďalších 480“. Na výber zo všetkých výpis zúžte filtrami Alzy (podkategória, cena, výrobca) – keď má do 500 produktov, načíta sa celý. Pri filtri „Zľava aspoň X %“ vo veľkom výpise pomôže záložka zoradenia Alzy „Podľa zľavy“: najviac zlacnené produkty sú na začiatku, takže už prvé načítané dávky obsahujú tie s najvyššou zľavou (Alza ju počíta z prečiarknutej ceny, poradie preto nemusí presne zodpovedať zľave rozšírenia). Vypnúť sa dá v nastaveniach (Výpisy kategórií → Filter zliav).</p>
+        <p><strong>Typ ceny</strong> pod nimi vyberie produkty podľa toho, akú cenu Alza na karte ukazuje: <strong>Moja zľava</strong> (zľava vašej cenovej hladiny – Benefit, Gold, Silver, Bronze…), Cenová bomba, Super cena, Zlacnené, AlzaPlus+, Zľavový kód alebo Cashback. Ponúka len typy, ktoré výpis má, s počtom produktov; ak zaškrtnete viac, stačí ktorýkoľvek. Pri cene s AlzaPlus+ Alza zľavu cenovej hladiny na karte neukazuje, takže ju „Moja zľava“ nenájde. Pri Super cene a Cenovej bombe Alza píše len „Ušetríte 7 300,-“ – rozšírenie do nadpisu doplní percento zľavy („Cenová bomba -10 %“, voči cene pred zľavou).</p>
         <h3>Podozrivá zľava</h3>
         <ul>
           <li><strong>Za 30 dní lacnejšie:</strong> produkt je „v zľave“, ale v posledných 30 dňoch sa dal kúpiť lacnejšie, než stojí teraz. Cashback a výkup sa nepočítajú – platia len za podmienok a môžu skončiť skôr.</li>
@@ -199,7 +205,7 @@
           balenie je naozaj najvýhodnejšie. Rozšírenie to dopočíta:
         </p>
         <ul>
-          <li><strong>Kategórie a vyhľadávanie:</strong> pred cenou za jednotku od Alzy je oranžový štítok so skutočnou cenou, napr. <span class="unit">0,09 €/ks</span>. Záložka <strong>„Za jednotku“</strong> s ikonou rozšírenia vedľa záložiek zoradenia Alzy načíta celú kategóriu a zoradí ju (ďalším kliknutím zoradenie zrušíte). Pri diskoch, pamätiach, flash diskoch a pamäťových kartách (za TB / GB), powerbankách (za 1000 mAh) a nabíjacích staniciach (za Wh), kde Alza cenu za jednotku neuvádza, ju rozšírenie dopočíta samo – sivý štítok pod cenou, napr. <strong>79,90 €/TB</strong> – a zoraďuje podľa nej. Pri chladničkách, mrazničkách, práčkach a sušičkách ukáže odhad ceny elektriny, napr. <strong>prevádzka 10 rokov: 330,00 €</strong>, a záložka <strong>„S prevádzkou“</strong> zoradí výpis podľa obstarávacej ceny a prevádzky spolu; cenu elektriny, počet rokov a praní týždenne zadáte v nastaveniach (Výpisy kategórií → Cena prevádzky spotrebičov; predvolená cena 0,20 €, 6 Kč alebo 70 Ft za kWh je len orientačná). Na detaile produktu je cena prevádzky v karte rozšírenia – tam aj pri televízoroch, monitoroch a umývačkách, ktoré spotrebu vo výpise nemajú. Pri televízoroch a monitoroch sa počíta s tým, koľko hodín denne bežia – nastavíte tamtiež (Televízor a monitor zapnuté … hodín denne). Televízory a monitory majú spotrebu len na stránke produktu: nad ich výpisom je tlačidlo <strong>Spočítať prevádzku</strong>, ktoré ju načíta (po jednej stránke, najviac 48 naraz) a uloží – štítok „prevádzka … rokov“ potom pri nich ukazuje výpis aj zoradenie. Spotrebu si rozšírenie zapamätá aj z otvoreného detailu.</li>
+          <li><strong>Kategórie a vyhľadávanie:</strong> pred cenou za jednotku od Alzy je oranžový štítok so skutočnou cenou, napr. <span class="unit">0,09 €/ks</span>. Záložka <strong>„Za jednotku“</strong> s ikonou rozšírenia vedľa záložiek zoradenia Alzy načíta celú kategóriu a zoradí ju (ďalším kliknutím zoradenie zrušíte). Pri diskoch, pamätiach, flash diskoch a pamäťových kartách (za TB / GB), powerbankách (za 1000 mAh) a nabíjacích staniciach (za Wh), kde Alza cenu za jednotku neuvádza, ju rozšírenie dopočíta samo – sivý štítok pod cenou, napr. <strong>79,90 €/TB</strong> – a zoraďuje podľa nej. Powerbanky a nabíjacie stanice ukáže v tej jednotke, ktorej je vo výpise viac, a zoradí ich spolu (prepočet cez 3,6 V: 288 Wh = 80 000 mAh); kapacitu berie z popisu, a keď v ňom nie je, z názvu. Počíta aj sady s powerbankou (cena za celú sadu), štartovacie zdroje a batérie s vyšším napätím (1,5 Ah pri 12 V = 18 Wh = 5 000 mAh); pri množstevnej zľave ukáže cenu „od …“ z ceny za kus pri väčšom odbere. Cenu za jednotku ukazuje aj karta na detaile produktu (napr. <strong>Za 1000 mAh</strong>). Keď kapacita alebo spotreba chýba alebo nesedí, kliknite na štítok (pri produkte bez údaja na <strong>+ doplniť kapacitu</strong>, na karte na <strong>upraviť</strong>) a zadajte ju ručne – pri batériách nad 5 V aj s napätím. Uloží sa len v prehliadači, štítok dostane značku <strong>ručne</strong> a výpis sa podľa nej zoradí; <strong>Vrátiť údaj z Alzy</strong> ju zruší. Pri chladničkách, mrazničkách, práčkach a sušičkách ukáže odhad ceny elektriny, napr. <strong>prevádzka 10 rokov: 330,00 €</strong>, a záložka <strong>„S prevádzkou“</strong> zoradí výpis podľa obstarávacej ceny a prevádzky spolu; cenu elektriny, počet rokov a praní týždenne zadáte v nastaveniach (Výpisy kategórií → Cena prevádzky spotrebičov; predvolená cena 0,20 €, 6 Kč alebo 70 Ft za kWh je len orientačná). Na detaile produktu je cena prevádzky v karte rozšírenia – tam aj pri televízoroch, monitoroch a umývačkách, ktoré spotrebu vo výpise nemajú. Pri televízoroch a monitoroch sa počíta s tým, koľko hodín denne bežia – nastavíte tamtiež (Televízor a monitor zapnuté … hodín denne). Televízory a monitory majú spotrebu len na stránke produktu: nad ich výpisom je tlačidlo <strong>Spočítať prevádzku</strong>, ktoré ju načíta (po jednej stránke, najviac 48 naraz) a uloží – štítok „prevádzka … rokov“ potom pri nich ukazuje výpis aj zoradenie. Spotrebu si rozšírenie zapamätá aj z otvoreného detailu.</li>
           <li><strong>Nákupný zoznam:</strong> cena za kus pri každej cene po prejdení myšou a zoradenie „Najlacnejšie za kus“.</li>
           <li><strong>Detail produktu:</strong> dlaždica „Za kus“ s cenou za kus pri každom type ceny. Vo výbere veľkosti balenia je pri každej veľkosti cena za kus (pri dĺžkach za meter) v stĺpci vpravo – najvýhodnejšia nazeleno, najdrahšia načerveno. Cenu za jednotku zvolenej veľkosti (aj s označením najvýhodnejšie / najdrahšie) ukazuje hneď aj zatvorený výber.</li>
         </ul>
@@ -247,6 +253,32 @@
         </ul>
       </section>
 
+      <section id="extra">
+        <h2><span data-icon="star"></span> AllyZap Extra</h2>
+        <p>
+          <strong>AllyZap Extra</strong> pripravujeme – prémiové funkcie navyše, ktoré nič nestoja. Zatiaľ sa nedajú zapnúť: v sprievodcovi a v nastaveniach (záložka <strong>AllyZap Extra</strong>) ich uvidíte so štítkom <strong>Čoskoro</strong>. Prídu v niektorej z ďalších verzií – dáme vedieť v novinkách po aktualizácii. Všetko, čo rozšírenie vie dnes, zostáva zadarmo pre všetkých.
+        </p>
+        <h3>Už teraz pre všetkých</h3>
+        <ul>
+          <li><strong>Rok s AllyZap</strong> (pre všetkých): osobný prehľad roka – koľko vám AllyZap ušetril (nákup lacnejšie ako pri prvom otvorení produktu, vrátenie a lacnejší nákup, poukazy z peňaženky), ako dlho rozmýšľate, najväčší úlovok, kedy a odkiaľ nakupujete a váš nákupný typ. Tlačidlo <strong>Prehrať príbeh</strong> ukáže karty na celú obrazovku: malý kvíz (viac, alebo menej ako vlani?), tempo roka, prvý nákup roka, odpočet piatich produktov s fotkami a bloček roka, najdrahší nákup, súboj so sebou (poradie roka medzi všetkými vašimi rokmi na Alze), úsporu a stroj času (odkedy na Alze nakupujete). Každú kartu uložíte ako obrázok alebo ju pošlete cez <strong>Zdieľať</strong>, aj bez súm. Do chatu sa hodí <strong>Obrázok roka</strong> – jedna karta so všetkým hlavným. Celý príbeh pošlete jedným odkazom (tlačidlo <strong>Odkaz</strong>): údaje sú zakódované priamo v ňom, server allyzap.cz ich nedostane ani neuloží, bez výdajného miesta a času nákupu, sumy len na želanie. Počíta sa z Mojich nákupov, denníka nákupov a histórie cien.</li>
+          <li><strong>Vzhľad rozšírenia</strong> (pre všetkých, Nastavenia → Všeobecné): okno rozšírenia, nastavenia, sprievodca, pomocník a prehľady vo svetlom, alebo tmavom vzhľade, predvolene podľa systému.</li>
+          <li><strong>Denník nákupov</strong> (pre všetkých, dá sa vypnúť): len v tomto prehliadači zapisuje, kedy ste produkt prvýkrát otvorili, obsah košíka, ohlásené zlacnenia a kliknutia na notifikácie – zvlášť pre každý účet Alzy, záznamy staršie ako 13 mesiacov sa mažú. Export do CSV a zmazanie v záložke AllyZap Extra.</li>
+          <li><strong>Počítadlo, odznaky a Kam tečú peniaze</strong> (pre všetkých): v okne rozšírenia vidíte, koľko ste tento rok ušetrili. Prehľad roka ukazuje útratu podľa kategórií, značiek a mesiacov (oproti minulému roku) a odznaky – napríklad Trpezlivý lovec, Vrátenka alebo Úlovok roka.</li>
+          <li><strong>Rok v číslach</strong> (pre všetkých): kusy tovaru, priemerná objednávka a útrata oproti minulému roku, najväčší nákup a produkt, ktorý kupujete opakovane (s fotkou a ako často), najčastejšia značka, najsilnejší mesiac, koľko kusov je dnes v záruke a čo ste vrátili. Počíta sa len z Mojich nákupov, takže funguje aj za roky, keď ste AllyZap ešte nemali. Údaje z denníka nákupov (rozmýšľanie, impulz, odkiaľ objednávate) sa ukážu, keď v denníku budú nákupy z daného roka.</li>
+          <li><strong>Miesto doručenia:</strong> najčastejšie výdajné miesta a podiel AlzaBox / kuriér / predajňa – aj pri objednávkach z aplikácie Alzy alebo iného zariadenia. Berie sa z detailov objednávok, ktoré načítavajú Moje nákupy; pri starších objednávkach si prehľad roka detail raz doplní z Alzy.</li>
+        </ul>
+        <h3>Pripravujeme</h3>
+        <ul>
+          <li><strong>Mesačný súhrn:</strong> 1. deň v mesiaci jedna notifikácia a karta v okne rozšírenia s tým, koľko vám AllyZap za minulý mesiac ušetril.</li>
+          <li><strong>Faktúry za rok:</strong> všetky faktúry z Mojich nákupov za zvolený rok v jednom ZIPe, s prehľadom pre účtovníctvo (CSV). Na stiahnutie PDF požiada rozšírenie jednorazovo o prístup k pdf.alza.sk – bez neho uloží len prehľad s odkazmi.</li>
+          <li><strong>Farba rozšírenia</strong> a <strong>Ikona na lište:</strong> šesť farebných motívov (okno rozšírenia, nastavenia aj prvky AllyZap na Alze) a varianty ikony (zlatý rámik, navy, vianočná).</li>
+          <li><strong>Tmavá Alza:</strong> celá Alza v tmavom vzhľade – prefarbia sa pozadia, texty a rámčeky. Obrázky, fotky produktov, bannery a reklamy sa nemenia vôbec (malé tmavé ikonky v obrázkoch preto môžu byť na tmavom menej vidieť).</li>
+          <li><strong>Rozpočet zoznamu:</strong> v lište nákupného zoznamu na Alze tlačidlom <strong>Rozpočet</strong> zadáte sumu (napríklad na darčeky pre jedného človeka) a vidíte, koľko zostáva alebo o koľko ste nad. Počíta sa s cenou, ktorú teraz zaplatíte.</li>
+          <li><strong>Porovnanie cien a kedy kúpiť:</strong> história cien až 4 produktov v jednom grafe a pri strážených produktoch mesiace, keď bývajú najlacnejšie (medián ceny z histórie – s dlhšou históriou presnejší).</li>
+        </ul>
+        <p class="tip">Prehľad roka vzniká len vo vašom prehliadači. Počíta sa len to, čo rozšírenie naozaj videlo – žiadne odhady „mohli ste ušetriť“. Útrata je rovnaká ako v Mojich nákupoch (bez vráteného tovaru); úspora sa líši, pretože Moje nákupy ju počítajú oproti bežnej cene v deň nákupu. Okno rozšírenia môže ukázať kartu s vaším tohtoročným číslom – <strong>Teraz nie</strong> ju skryje na 60 dní a po novej inštalácii sa prvé dva týždne neukazuje.</p>
+      </section>
+
       <section id="nastaveni">
         <h2><span data-icon="settings"></span> Nastavenia a dáta</h2>
         <p>Stránku otvoríte v popupe rozšírenia tlačidlom <span data-icon="storage"></span> <strong>Moje dáta</strong> alebo ozubeným kolieskom <span data-icon="settings"></span> (rovno nastavenia). Vľavo je panel s dvoma skupinami: <strong>Moje dáta</strong> (Sledované zoznamy, Sledované produkty, Moje nákupy, Kódy a poukazy, Skryté vo výpisoch, Uložené dáta) a <strong>Nastavenia</strong> (Sledovanie cien, Notifikácie, Výpisy kategórií, Všeobecné – jazyk, hlavná Alza, záloha, diagnostika – a Logy behov). Dole v paneli sú Ohodnotiť rozšírenie (hodnotenie v obchode, odkiaľ rozšírenie máte), Čo je nové, Sprievodca a Nápoveda.</p>
@@ -254,7 +286,7 @@
           <li><strong>Ukladať ceny z prehliadania</strong> (Sledovanie cien) – ceny produktov, ktoré uvidíte vo výpisoch kategórií, vo vyhľadávaní, na detaile, v karuseloch a na úvodnej stránke, sa potichu ukladajú do histórie, aj keď ich nesledujete. Keď sa k produktu vrátite, uvidíte, ako sa jeho cena vyvíjala. Nič sa nezobrazuje ani neoznamuje. V predvolenom stave zapnuté.</li>
           <li><strong>Uložené dáta</strong> – prehľad všetkých produktov s históriou a prečo sa ukladajú (<span data-icon="list"></span> zoznam, <span data-icon="bell"></span> detail, <span data-icon="target"></span> cieľová cena, <span data-icon="visibility"></span> prehliadanie). Hľadanie, filtre, história cien cez <span data-icon="chart"></span> a zmazanie dát jedného produktu.</li>
           <li><strong>Záloha (JSON)</strong> – do súboru uloží históriu a uložené ceny, sledované zoznamy a produkty, cieľové ceny, pripomienky cashbacku, peňaženku poukazov aj s kódmi, poznámky k produktom, skryté produkty a značky a nastavenia. Darčekový poukaz je ako hotovosť – zálohu s poukazmi nikomu neposielajte. Nákupy a zľavové kódy pri produktoch v zálohe nie sú – znova sa načítajú z Alzy. <strong>Obnoviť zo zálohy</strong> dáta zase doplní (nič nemaže, história sa zlúči).</li>
-          <li><strong>História (CSV)</strong> – všetky ceny pre Excel.</li>
+          <li><strong>História (CSV)</strong> – všetky ceny pre Excel, s DPH aj bez DPH.</li>
           <li><strong>Upratať staré dáta</strong> – zmaže produkty, ktoré nesledujete a viac ako 3 mesiace ste ich neotvorili ani sa nekontrolovali (uložené pri prehliadaní až po roku). Rozšírenie ich samo navrhne modrým číslom na ikone a upozornením v popupe.</li>
           <li><strong>Zmazať všetky dáta</strong> – zmaže aj nákupy, zľavové kódy pri produktoch, pripomienky cashbacku, peňaženku poukazov, poznámky a skryté produkty a značky (nastavenia a log chýb zostanú); len po napísaní slova ZMAZAŤ, predtým sa automaticky stiahne záloha. So sledovaním ceny po nákupe sa nákupy pri ďalšej návšteve Alzy načítajú znova; so zapnutou voľbou Moje nákupy sa archív objednávok načíta znova pri ďalšej kontrole na pozadí.</li>
           <li><strong>Diagnostika</strong> – keď niečo nefunguje, kliknite na <strong><span data-icon="bug"></span> Nahlásiť chybu</strong>: otvorí sa predvyplnené hlásenie na GitHube (verzia, prehliadač, posledné chyby – bez adries produktov, zľavových kódov a názvov kúpeného tovaru), názov hlásenia napíšete sami. Hlásenie je verejné, pred odoslaním ho skontrolujte. Alebo stiahnite diagnostiku a pošlite ju autorovi (obsahuje verziu, nastavenia, počty uložených dát, log kontrol a chyby – názvy kúpeného tovaru a čísla objednávok sú skryté; žiadne heslá ani cookies).</li>
@@ -267,7 +299,7 @@
         <details>
           <summary>Ceny sa neukladajú / kontrola hlási chybu</summary>
           <p>
-            Skontrolujte, že ste na Alze prihlásení a nemáte zapnuté „Zobrazovať ceny bez DPH“. Bez prihlásenia rozšírenie ceny zámerne neukladá – história
+            Skontrolujte, že ste na Alze prihlásení (a na alza.sk a alza.hu nemáte zapnuté „Zobrazovať ceny bez DPH“). Bez prihlásenia rozšírenie ceny zámerne neukladá – história
             by bola pomiešaná s cenami iného účtu.
           </p>
         </details>
@@ -300,6 +332,10 @@
           </p>
         </details>
       </section>
+      <footer class="credits">
+        <a href="https://allyzap.cz/sk/" target="_blank" rel="noopener">allyzap.cz</a> · <a href="https://github.com/Pnaky/AllyZap" target="_blank" rel="noopener">GitHub</a> ·
+        Vytvoril <a href="https://www.janpnakovic.cz" target="_blank" rel="noopener">Jan Pňakovič</a>
+      </footer>
     </main>
     <script src="../shared/icons.js"></script>
     <script src="help.js"></script>

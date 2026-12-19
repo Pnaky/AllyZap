@@ -126,7 +126,7 @@ const tabPanels = [...html.matchAll(/<section\b[^>]*role="tabpanel"[^>]*>/g)].ma
 const scriptList = (name) => [...script.match(new RegExp(`const ${name} = \\[([^\\]]*)\\]`))[1].matchAll(/"([^"]+)"/g)].map(([, item]) => item);
 
 test("záložky: každé tlačítko má svůj panel a naopak (aria-controls ↔ aria-labelledby)", () => {
-  assert.equal(tabButtons.length, 11, "5 záložek nastavení + 6 záložek dat");
+  assert.equal(tabButtons.length, 12, "6 záložek nastavení (s AllyZap Extra) + 6 záložek dat");
   assert.equal(tabPanels.length, tabButtons.length, "stejně panelů jako záložek");
   const panelsById = new Map(tabPanels.map((tag) => [attribute(tag, "id"), tag]));
   const buttonsById = new Map(tabButtons.map((tag) => [attribute(tag, "id"), tag]));

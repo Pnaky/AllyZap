@@ -30,7 +30,7 @@ const AlzaPurchases = {
 
   async getJson(url) {
     // Firefox: content.fetch posílá požadavek jako stránka Alzy (původ, cookies); Chrome to dělá i obyčejný fetch
-    const pageFetch = typeof content !== "undefined" && typeof content?.fetch === "function" ? content.fetch.bind(content) : fetch;
+    const pageFetch = AlzaCore.getPageFetch();
     const response = await pageFetch(url, { credentials: "include", headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.json();

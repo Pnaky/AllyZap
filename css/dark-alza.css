@@ -1,0 +1,21 @@
+/* Tmavá Alza (AllyZap Extra – nastavení darkAlza). Platí jen pod html.allyzap-dark – třídu přepíná
+   src/dark-alza.js (na začátku načítání podle uložené volby, ať stránka nebliká), který také přebarví pozadí, texty
+   a rámečky jednotlivých prvků podle jejich vypočteného stylu.
+
+   Žádný filtr: obrázky, videa, bannery a reklamy zůstávají přesně původní (reklamy Alzy se nesmí znehodnotit – nic
+   se neinvertuje, neztlumuje ani neskrývá). Tady je jen podklad stránky, než skript prvky přebarví, a barvy, které
+   skript nastavit neumí (zástupný text polí). */
+
+/* Jen na obrazovce a mimo režim vysokého kontrastu (Windows) – tisk zůstává normální stránkou */
+@media screen and (forced-colors: none) {
+  html.allyzap-dark {
+    background-color: #16181c !important;
+    color-scheme: dark;
+  }
+
+  /* Zástupný text jen u ztmavených polí (data-azd) – pole, které zůstalo světlé, má svůj tmavý zástupný text */
+  html.allyzap-dark [data-azd]::placeholder {
+    color: #9aa0a8 !important;
+    opacity: 1;
+  }
+}

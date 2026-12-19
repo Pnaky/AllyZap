@@ -21,7 +21,6 @@ UPSTREAM="${UPSTREAM:-$(cd "$ROOT/.." && pwd)}"
 BUILD="${BUILD_DIR:-$ROOT/build-release}"
 TEAM_ID="${TEAM_ID:-}"
 BUNDLE_ID="${BUNDLE_ID:-cz.janpnakovic.allyzap}"
-JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc
 
 UPLOAD=0
 TEST=0
@@ -35,10 +34,12 @@ done
 
 step() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nChyba: %s\n' "$*" >&2; exit 1; }
+# shellcheck source=tools/common.sh
+. "$ROOT/tools/common.sh"
 
 [ -n "$TEAM_ID" ] || die "chybí TEAM_ID – ID týmu z vývojářského účtu Apple (developer.apple.com → Membership details), např. TEAM_ID=ABCDE12345 safari/release.sh"
 command -v xcodebuild >/dev/null || die "chybí Xcode (xcodebuild)"
-MANIFEST_VERSION="$(/usr/bin/python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$UPSTREAM/manifest.json")"
+MANIFEST_VERSION="$(manifest_version "$UPSTREAM/manifest.json")"
 # App Store bere nejvýš tři čísla – vydání má RRRR.M.D (vývojová RRRR.M.D.N jen zkušebně)
 if [[ "$MANIFEST_VERSION" =~ ^[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then
   VERSION="$MANIFEST_VERSION"
@@ -57,14 +58,7 @@ mkdir -p "$BUILD"
 
 step "Rozšíření $MANIFEST_VERSION pro Safari"
 /usr/bin/python3 -I "$ROOT/tools/prepare.py" "$UPSTREAM" "$ROOT" "$BUILD/web-extension"
-if [ -x "$JSC" ]; then
-  count=0
-  while IFS= read -r -d '' file; do
-    "$JSC" -e 'checkSyntax(arguments[0])' -- "$file" >/dev/null || die "chyba syntaxe v ${file#"$BUILD/web-extension/"}"
-    count=$((count + 1))
-  done < <(find "$BUILD/web-extension" -name '*.js' -print0)
-  echo "syntaxe: $count souborů v pořádku"
-fi
+check_js_syntax "$BUILD/web-extension"
 
 step "Ikona"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"

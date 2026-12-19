@@ -5,10 +5,9 @@
 // #news = novinky po aktualizaci (background.js, popup, nastavení): odrážky vydání (RELEASE_NEWS) a nové volby
 // (AlzaCore.releases) – kopie voleb z kroků, zvýrazněné zeleně i v krocích, dokud je uživatel neviděl.
 const { settings: SETTINGS_KEY, watchLists: WATCH_LISTS_KEY, watchProducts: WATCH_PRODUCTS_KEY, targets: TARGETS_KEY } = AlzaCore.storageKeys;
-const SCREENS = ["intro", "check", "watch", "categories", "notify", "done", "news"];
-const STEP_SCREENS = ["check", "watch", "categories", "notify"];
+const SCREENS = ["intro", "check", "watch", "categories", "notify", "extra", "done", "news"];
+const STEP_SCREENS = ["check", "watch", "categories", "notify", "extra"];
 const NEWS_KEY = AlzaCore.storageKeys.news;
-const DICTIONARY_LANG = { cs: "cz", sk: "sk", hu: "hu", en: "en" };
 const PAGE_TIMEOUT_MS = 20000;
 
 const form = document.querySelector("main");
@@ -25,7 +24,7 @@ let newSettings = new Set(); // Nové volby zvýrazněné zeleně (štítek Nov�
 // === Texty ===
 // data-w = text průvodce (WELCOME_TEXTS), data-o = text ze stránky nastavení (OPTIONS_TEXTS – popisky a nápovědy voleb)
 
-const pick = (dictionary, key) => dictionary[DICTIONARY_LANG[uiLanguage]]?.[key] ?? dictionary.cz[key] ?? key;
+const pick = (dictionary, key) => dictionary[AlzaCore.toTextLanguage(uiLanguage)]?.[key] ?? dictionary.cz[key] ?? key;
 const t = (key, ...params) => AlzaCore.fillTemplate(pick(WELCOME_TEXTS, key), params);
 const o = (key) => pick(OPTIONS_TEXTS, key);
 
@@ -68,7 +67,29 @@ function applyTexts() {
   renderNewsTexts();
   markNew();
   renderNotificationTest();
+  renderExtra();
   renderWatching().catch(logError);
+}
+
+// Krok 5 AllyZap Extra: v balíčku, kde má Extra každý (Safari – AlzaExtra.forAll), přepínač jen podporuje AllyZap
+// (nadpis, box „Chcete AllyZap podpořit?“, poslední bod a věta u tlačítka – Extra se tu přepínačem neodemyká)
+function renderExtra() {
+  // Před vydáním Extra (AlzaExtra.comingSoon): krok je upoutávka „brzy“ – výhody ano, přepínač a jak to funguje ne
+  const soon = AlzaExtra.comingSoon;
+  document.querySelector(".extra-how").hidden = soon;
+  document.querySelector(".extra").classList.toggle("soon", soon);
+  document.querySelector('[data-screen="extra"] .later').hidden = soon;
+  if (soon) {
+    document.querySelectorAll('[data-w="extraTitle"]').forEach((element) => (element.textContent = t("extraTitleSoon")));
+    document.getElementById("extraLead").textContent = t("extraLeadSoon");
+    return;
+  }
+  if (!AlzaExtra.forAll) return;
+  document.getElementById("extraLead").textContent = t("extraLeadForAll");
+  document.getElementById("extraSwitchLabel").textContent = t("extraSwitchForAll");
+  // Literály klíčů (test hledá použité klíče ve zdrojích)
+  const texts = { extraTitle: t("extraTitleForAll"), extraHowTitle: t("extraHowTitleForAll"), extraHowText: t("extraHowTextForAll"), extraTick4: t("extraTick4ForAll"), extraLater: t("extraLaterForAll") };
+  Object.entries(texts).forEach(([key, text]) => document.querySelectorAll(`[data-w="${key}"]`).forEach((element) => (element.textContent = text)));
 }
 
 const logError = (error) => console.error("Průvodce nastavením:", error);
@@ -244,6 +265,9 @@ function renderChecks({ domain, notifications, pinned }) {
 
   // Ceny s DPH – jen přihlášenému (nepřihlášený vidí jiné ceny)
   if (domain.login !== true) setCheck("vat", "info", t("checkVatWaiting"));
+  // Ceny bez DPH (volba v účtu Alzy): kde je AllyZap umí uložit (AlzaCore.grossPriceApi), v pořádku – ukazuje je také
+  // bez DPH; jinde (SK, HU – neověřené) je dál potřeba volbu vypnout
+  else if (domain.vat === false && AlzaCore.grossPriceApi[domain.domainKey]) setCheck("vat", "ok", t("checkVatNet"), t("checkVatNetHelp"));
   else if (domain.vat === false) {
     setCheck("vat", "todo", t("checkVatNo", name), t("checkVatNoHelp"));
     todo.push("vat");
@@ -262,7 +286,7 @@ function renderChecks({ domain, notifications, pinned }) {
   else setCheck("pin", "info", pinned === false ? t("checkPinNo") : t("checkPinTip"), t("checkPinHelp"));
 
   // Zeleně jen když jsou přihlášení i DPH opravdu ověřené; co nejde ověřit, se pozná až při načtení seznamu
-  const verified = domain.login === true && domain.vat === true;
+  const verified = domain.login === true && (domain.vat === true || (domain.vat === false && Boolean(AlzaCore.grossPriceApi[domain.domainKey])));
   const summary = document.getElementById("checkSummary");
   summary.className = `summary ${todo.length || !verified ? "todo" : "ok"}`;
   summary.textContent = t(todo.length ? "checkSummaryTodo" : verified ? "checkSummaryOk" : "checkSummaryUnknown");
@@ -298,6 +322,7 @@ async function loadSettings() {
   const settings = await AlzaCore.getSettings();
   uiLanguage = AlzaCore.getUiLanguage(settings);
   primaryDomain = AlzaCore.getPrimaryDomain(settings);
+  AlzaExtra.applyTheme(document, settings);
   document.getElementById("language").value = settings.uiLanguage;
   form.querySelectorAll("[name]").forEach((input) => {
     let value = settings[input.name];
@@ -410,29 +435,9 @@ document.querySelectorAll(".domain").forEach((button) =>
   })
 );
 
-// Pod tlačítkem Vyzkoušet notifikace rada podle systému, po zkoušce i výsledek (texty ze stránky nastavení)
-let notificationTest; // undefined = nezkoušeno, null = služba neodpověděla, jinak odpověď
-let notificationTestRunning = false;
-
-function renderNotificationTest() {
-  const output = document.getElementById("testNotificationsResult");
-  const text = (key, ...params) => AlzaCore.fillTemplate(o(key), params);
-  const outcome = notificationTestRunning ? { text: text("testNotificationsSending"), error: false } : describeNotificationTest(notificationTest, text);
-  output.textContent = outcome.text;
-  output.classList.toggle("error", outcome.error);
-  appendNotificationSettingsButton(output, text); // jen Safari
-}
-
-document.getElementById("testNotifications").addEventListener("click", async (event) => {
-  const button = event.currentTarget;
-  button.disabled = true;
-  notificationTestRunning = true;
-  renderNotificationTest();
-  notificationTest = await chrome.runtime.sendMessage({ action: "watchTestNotifications" }).catch(() => null);
-  notificationTestRunning = false;
-  renderNotificationTest();
-  button.disabled = false;
-});
+// Pod tlačítkem Vyzkoušet notifikace rada podle systému, po zkoušce i výsledek (texty ze stránky nastavení) – stejné
+// jako v nastavení (setupNotificationTest v options-texts.js)
+const renderNotificationTest = setupNotificationTest((key, ...params) => AlzaCore.fillTemplate(o(key), params));
 
 // === Hotovo ===
 
@@ -486,7 +491,7 @@ async function prepareNews() {
 
 function renderNewsTexts() {
   document.getElementById("newsLead").textContent = t("newsLead", chrome.runtime.getManifest().version);
-  const lang = DICTIONARY_LANG[uiLanguage];
+  const lang = AlzaCore.toTextLanguage(uiLanguage);
   const blocks = newsReleases.map(({ version }) => {
     const block = document.createElement("div");
     block.className = "release";

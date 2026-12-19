@@ -17,7 +17,7 @@
   margin-right: 0.35em;
   vertical-align: -0.2em;
   fill: currentColor;
-  color: #00275b;
+  color: var(--azx-icon, #00275b);
 }
 
 .alza-price-tracker-icon--tone {
@@ -77,56 +77,204 @@
   margin: 0;
 }
 
-/* Spinner v notifikaci */
-.alza-price-tracker-notification-spinner {
-  display: inline-block;
-  width: 18px;
-  height: 18px;
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  border-radius: 50%;
-  border-top-color: white;
-  animation: alza-price-tracker-spin 1s linear infinite;
-  margin-right: 10px;
-}
-
 /* Stav načítání pro položky */
 .alza-price-tracker-loading-item {
   opacity: 0.85;
   transition: opacity 0.3s ease;
 }
 
-/* Notifikace */
-.alza-price-tracker-notification {
+/* Upozornění AllyZap dole vlevo (src/content/notices.js): načítání cen, pozastavené ukládání, aktualizace rozšíření.
+   Všechna stejně velká, bílý box se štítkem AllyZap jako karta na detailu; druh upozornění pozná uživatel podle ikony.
+   Víc upozornění nad sebou – zavřené se plynule zavře (výška slotu → 0) a ostatní sjedou dolů do rohu */
+.alza-price-tracker-notices {
   position: fixed;
-  bottom: 20px;
   left: 20px;
-  background-color: #0094e7;
-  color: white;
-  padding: 12px 20px;
-  border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+  bottom: 20px;
   z-index: 9999;
-  font-size: 14px;
-  opacity: 1;
-  transition: opacity 0.3s ease;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  width: 520px;
+  max-width: calc(100vw - 40px);
+  pointer-events: none;
 }
 
-/* Pozastavené ukládání (nepřihlášen, ceny bez DPH) – nad notifikací načítání */
-.alza-price-tracker-notification--warning {
-  bottom: 76px;
-  max-width: 440px;
-  background-color: #f26b1d;
+.alza-price-tracker-notice-slot {
+  height: 84px;
+  margin-top: 22px;
+  pointer-events: auto;
+  transition: height 0.35s ease, margin 0.35s ease, opacity 0.25s ease, transform 0.25s ease;
+}
+
+.alza-price-tracker-notice-slot:first-child {
+  margin-top: 0;
+}
+
+.alza-price-tracker-notice-slot--entering {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.alza-price-tracker-notice-slot--leaving {
+  opacity: 0;
+  margin-top: 0;
+  pointer-events: none;
+}
+
+.alza-price-tracker-notice {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 84px;
+  padding: 14px 16px 12px;
+  border: 1.5px solid var(--azx-line, #d9e4f9);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(22, 65, 148, 0.18);
+  color: #444;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.alza-price-tracker-notice > .alza-price-tracker-toolbar-logo {
+  font-size: 14px;
+}
+
+.alza-price-tracker-notice-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--azx-text, #164194);
+}
+
+.alza-price-tracker-notice-icon > .alza-price-tracker-icon {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  color: inherit;
+}
+
+.alza-price-tracker-notice-icon--ok {
+  color: #2e7d32;
+}
+
+.alza-price-tracker-notice-icon--warning {
+  color: #d97706;
+}
+
+.alza-price-tracker-notice-spinner {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2.5px solid var(--azx-line, #d9e4f9);
+  border-top-color: var(--azx-text, #164194);
+  border-radius: 50%;
+  animation: alza-price-tracker-spin 0.9s linear infinite;
+}
+
+.alza-price-tracker-notice-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.alza-price-tracker-notice-title {
+  display: block;
+  color: #121212;
+  font-weight: 700;
+}
+
+.alza-price-tracker-notice-message {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.alza-price-tracker-notice-action {
+  display: inline-flex !important;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 34px !important;
+  margin: 0 !important;
+  padding: 0 14px !important;
+  border: 1px solid var(--azx-text, #164194) !important;
+  border-radius: 17px !important;
+  background: var(--azx-text, #164194) !important;
+  color: #fff !important;
+  font: inherit !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  text-decoration: none !important;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.alza-price-tracker-notification.fade-out {
-  opacity: 0;
+.alza-price-tracker-notice-action:hover {
+  background: #0f2f6e !important;
 }
 
-.alza-price-tracker-notification .progress-text {
-  font-weight: normal;
+.alza-price-tracker-notice-action > .alza-price-tracker-icon {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  color: inherit;
+}
+
+/* × na horním rámečku vpravo – protějšek štítku AllyZap; tlačítka uvnitř mají všude stejný pravý okraj */
+.alza-price-tracker-notice-close {
+  position: absolute;
+  top: -12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 24px !important;
+  height: 24px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1.5px solid var(--azx-line, #d9e4f9) !important;
+  border-radius: 50% !important;
+  background: #fff !important;
+  color: var(--azx-text, #164194) !important;
+  cursor: pointer;
+}
+
+.alza-price-tracker-notice-close:hover {
+  background: var(--azx-line, #d9e4f9) !important;
+}
+
+.alza-price-tracker-notice-close > .alza-price-tracker-icon {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  color: inherit;
+}
+
+/* Průběh načítání – tenká čára u spodního okraje, výšku upozornění nemění */
+.alza-price-tracker-notice-progress {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 9px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #e6edf9;
+}
+
+.alza-price-tracker-notice-progress > i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--azx-text, #164194);
+  transition: width 0.4s ease;
 }
 
 /* Základní třída pro cenu */
@@ -281,33 +429,9 @@
   opacity: 0.75;
 }
 
-/* Historie cen – dialog */
-.alza-price-tracker-history {
+/* Historie cen – dialog (společný vzhled dialogu v css/dialog.css – AlzaDialog): širší kvůli grafu a tabulce */
+.alza-price-tracker-history.alza-price-tracker-history-dialog {
   width: min(880px, calc(100vw - 32px));
-  max-width: none;
-  max-height: calc(100vh - 48px);
-  padding: 0 !important;
-  border: none !important;
-  border-radius: 8px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
-  background: #fff;
-  color: #222;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.alza-price-tracker-history::backdrop {
-  background: rgba(0, 0, 0, 0.45);
-}
-
-.alza-price-tracker-history-body {
-  padding: 24px;
-}
-
-.alza-price-tracker-history-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
 }
 
 .alza-price-tracker-history-image {
@@ -320,25 +444,6 @@
   border: 1px solid #e8e8e8;
   border-radius: 4px;
   background: #fff;
-}
-
-.alza-price-tracker-history-heading {
-  flex: 1;
-  min-width: 0;
-}
-
-/* Nad názvem: logo + „AllyZap · Historie cen“ (logo – viz .alza-price-tracker-toolbar-logo::before) */
-.alza-price-tracker-history-eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #6e6e6e;
-}
-
-.alza-price-tracker-history-eyebrow::before {
-  box-shadow: 0 0 0 1px #e8e8e8;
 }
 
 .alza-price-tracker-history-product {
@@ -356,7 +461,6 @@
   text-decoration: underline !important;
 }
 
-/* Zavřít – kulaté tlačítko s ikonou, při najetí šedé pozadí */
 /* Poslední kontrola – vedle křížku, svisle na jeho středu */
 .alza-price-tracker-history-checked {
   align-self: flex-start;
@@ -366,34 +470,6 @@
   line-height: 24px;
   color: #6e6e6e;
   white-space: nowrap;
-}
-
-.alza-price-tracker-history-close {
-  align-self: flex-start;
-  display: inline-flex !important;
-  align-items: center;
-  justify-content: center;
-  appearance: none !important;
-  width: 36px !important;
-  height: 36px !important;
-  margin: -6px -6px 0 0 !important;
-  padding: 0 !important;
-  border: none !important;
-  border-radius: 50% !important;
-  background: transparent !important;
-  color: #6e6e6e !important;
-  cursor: pointer;
-}
-
-.alza-price-tracker-history-close:hover {
-  background: #f2f2f2 !important;
-  color: #222 !important;
-}
-
-.alza-price-tracker-history-close .alza-price-tracker-icon {
-  width: 22px;
-  height: 22px;
-  color: inherit;
 }
 
 .alza-price-tracker-history-stats {
@@ -435,7 +511,7 @@
 .alza-price-tracker-product-stat-label,
 .alza-price-tracker-product-stat-sub {
   font-size: 12px;
-  color: #757575;
+  color: #666666; /* WCAG AA i na šedé dlaždici (#f8f8f8) */
 }
 
 .alza-price-tracker-history-stat-value,
@@ -457,46 +533,6 @@
   font-weight: 500;
 }
 
-/* Cílová cena – box jako Alzin „Doporučujeme přidat k nákupu“: světle modrý rámeček */
-.alza-price-tracker-history-target {
-  margin: 0 0 20px;
-  padding: 12px 16px;
-  border: 1.5px solid #d9e4f9;
-  border-radius: 8px;
-  background: #fff;
-}
-
-.alza-price-tracker-history-target-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.alza-price-tracker-history-target-label {
-  margin: 0 8px 0 0 !important;
-  font-weight: 700;
-  color: #222;
-}
-
-.alza-price-tracker-history-target-input {
-  width: 120px !important;
-  height: 36px !important;
-  margin: 0 !important;
-  padding: 4px 10px !important;
-  border: 1px solid #e0e0e0 !important;
-  border-radius: 4px !important;
-  background: #fff !important;
-  font: inherit !important;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.alza-price-tracker-history-target-input:focus {
-  border-color: #0094e7 !important;
-  outline: none;
-}
-
 /* Jednotka cíle (Kč / Kč/ks) – jen u produktů se známým počtem kusů v balení */
 select.alza-price-tracker-history-target-currency {
   width: auto !important;
@@ -510,52 +546,9 @@ select.alza-price-tracker-history-target-currency {
   cursor: pointer;
 }
 
-/* Uložit – modré jako Alzino „Hledat“; Zrušit cíl – pilulka jako ostatní tlačítka rozšíření */
-.alza-price-tracker-history-target-button {
-  height: 36px !important;
-  width: auto !important;
-  margin: 0 !important;
-  padding: 0 16px !important;
-  border: none !important;
-  border-radius: 4px !important;
-  background: #0094e7 !important;
-  color: #fff !important;
-  font: inherit !important;
-  font-weight: 500 !important;
-  cursor: pointer;
-}
-
-.alza-price-tracker-history-target-button:hover {
-  background: #0083cd !important;
-}
-
-.alza-price-tracker-history-target-button--secondary {
-  height: 32px !important;
-  padding: 0 12px !important;
-  border: 1px solid #cceafa !important;
-  border-radius: 16px !important;
-  background: #fff !important;
-  color: #164194 !important;
-}
-
-.alza-price-tracker-history-target-button--secondary:hover {
-  border-color: #0094e7 !important;
-  background: #fff !important;
-}
-
-.alza-price-tracker-history-target-status {
-  margin-top: 8px;
-  font-size: 13px;
-  color: #6e6e6e;
-}
-
 .alza-price-tracker-history-target-status--reached {
   font-weight: 600;
   color: #2e7d32;
-}
-
-.alza-price-tracker-history-target-status--error {
-  color: #c62828;
 }
 
 /* Detail produktu – karta v levém sloupci pod fotkami. Vzhled jako Alzin box „Doporučujeme přidat k nákupu“:
@@ -565,7 +558,7 @@ select.alza-price-tracker-history-target-currency {
   clear: both;
   margin: 24px 0 8px;
   padding: 18px 16px 14px;
-  border: 1.5px solid #d9e4f9;
+  border: 1.5px solid var(--azx-line, #d9e4f9);
   border-radius: 8px;
   background: #fff;
   font-size: 14px;
@@ -591,7 +584,7 @@ select.alza-price-tracker-history-target-currency {
   gap: 6px;
   padding: 1px 8px 1px 4px;
   border-radius: 8px;
-  background: #d9e4f9;
+  background: var(--azx-line, #d9e4f9);
   color: #121212;
   font-size: 14px;
   font-weight: 700;
@@ -755,7 +748,7 @@ select.alza-price-tracker-history-target-currency {
   padding: 0 !important;
   border: 0 !important;
   background: none !important;
-  color: #164194 !important;
+  color: var(--azx-text, #164194) !important;
   font: inherit !important;
   font-weight: 500 !important;
   text-decoration: none !important;
@@ -825,10 +818,10 @@ select.alza-price-tracker-history-target-currency {
   height: 32px !important;
   margin: 0 !important;
   padding: 0 12px !important;
-  border: 1px solid #cceafa !important;
+  border: 1px solid var(--azx-pill, #cceafa) !important;
   border-radius: 16px !important;
   background: #fff !important;
-  color: #164194 !important;
+  color: var(--azx-text, #164194) !important;
   font: inherit !important;
   font-weight: 500 !important;
   line-height: 1 !important;
@@ -868,7 +861,7 @@ select.alza-price-tracker-history-target-currency {
   border: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
-  color: #00275b !important;
+  color: var(--azx-icon, #00275b) !important;
   font-weight: 400 !important;
 }
 
@@ -936,7 +929,7 @@ select.alza-price-tracker-history-target-currency {
   gap: 8px 14px;
   margin: 24px 16px 12px; /* Od krajů stránky odsazená – box nesahá od kraje do kraje */
   padding: 18px 16px 12px;
-  border: 1.5px solid #d9e4f9;
+  border: 1.5px solid var(--azx-line, #d9e4f9);
   border-radius: 8px;
   background: #fff;
   font-size: 14px;
@@ -954,7 +947,7 @@ select.alza-price-tracker-history-target-currency {
   gap: 6px;
   padding: 1px 8px 1px 4px;
   border-radius: 8px;
-  background: #d9e4f9;
+  background: var(--azx-line, #d9e4f9);
   color: #121212;
   font-size: 13px;
   font-weight: 700;
@@ -966,8 +959,7 @@ select.alza-price-tracker-history-target-currency {
    potřeboval web_accessible_resources) */
 .alza-price-tracker-toolbar-logo::before,
 .alza-price-tracker-sort-tab-icon::before,
-.alza-price-tracker-product-title::before,
-.alza-price-tracker-history-eyebrow::before {
+.alza-price-tracker-product-title::before {
   content: "";
   flex: none;
   width: 16px;
@@ -979,6 +971,15 @@ select.alza-price-tracker-history-target-currency {
 .alza-price-tracker-toolbar-body {
   flex: 1;
   min-width: 0;
+}
+
+/* Souhrn vlevo, rozpočet seznamu vpravo; na úzkém okně se rozpočet zalomí pod souhrn */
+.alza-price-tracker-toolbar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
 }
 
 .alza-price-tracker-toolbar-summary {
@@ -1010,10 +1011,10 @@ select.alza-price-tracker-history-target-currency {
   height: 32px !important;
   margin: 0 !important;
   padding: 0 12px !important;
-  border: 1px solid #cceafa !important;
+  border: 1px solid var(--azx-pill, #cceafa) !important;
   border-radius: 16px !important;
   background: #fff !important;
-  color: #164194 !important;
+  color: var(--azx-text, #164194) !important;
   font: inherit !important;
   font-size: 14px !important;
   font-weight: 500 !important;
@@ -1323,10 +1324,10 @@ button.alza-price-tracker-watch-marker:disabled {
   width: auto !important;
   margin: 0 !important;
   padding: 0 10px !important;
-  border: 1px solid #cceafa !important;
+  border: 1px solid var(--azx-pill, #cceafa) !important;
   border-radius: 13px !important;
   background: #fff !important;
-  color: #164194 !important;
+  color: var(--azx-text, #164194) !important;
   font: inherit !important;
   font-size: 12px !important;
   line-height: 24px !important;
@@ -1428,7 +1429,7 @@ button.alza-price-tracker-watch-marker:disabled {
 .alza-price-tracker-history-table tr.alza-price-tracker-history-gap-row td {
   padding: 4px 8px;
   background: #f4f5f8;
-  color: #7b8290;
+  color: #5d6470;
   font-size: 12px;
   text-align: center;
 }
@@ -1532,6 +1533,123 @@ button.alza-price-tracker-watch-marker:disabled {
   cursor: help;
 }
 
+/* Štítek s dialogem ruční kapacity / spotřeby (unit-editor.js) – klik otevře dialog, rámeček jen z klávesnice */
+.alza-price-tracker-param-price-label--edit {
+  cursor: pointer;
+}
+
+.alza-price-tracker-param-price-label--edit:hover {
+  background: #e8eefb;
+}
+
+.alza-price-tracker-param-price-label--edit:focus-visible,
+.alza-price-tracker-param-price-add:focus-visible,
+.alza-price-tracker-product-unit-edit:focus-visible {
+  outline: 2px solid #164194;
+  outline-offset: 1px;
+}
+
+/* Značka „ručně“ u štítku s ručně zadanou kapacitou */
+.alza-price-tracker-param-price-manual {
+  margin-left: 4px;
+  padding: 0 5px;
+  border: 1px solid #cceafa;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #164194;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* „+ doplnit kapacitu“ u dlaždice bez údaje a „upravit“ na kartě detailu – odkaz, ne tlačítko */
+.alza-price-tracker-param-price-add,
+.alza-price-tracker-product-unit-edit {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #164194;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.alza-price-tracker-param-price-add {
+  font-size: 13px;
+}
+
+/* Dialog ruční kapacity / spotřeby (unit-editor.js) */
+.alza-price-tracker-unit-form {
+  display: block;
+}
+
+.alza-price-tracker-unit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.alza-price-tracker-unit-amount {
+  width: 110px;
+}
+
+.alza-price-tracker-unit-select {
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid #c9d3e3;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #212121;
+  font: inherit;
+}
+
+.alza-price-tracker-unit-voltage {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.alza-price-tracker-unit-voltage[hidden] {
+  display: none;
+}
+
+.alza-price-tracker-unit-volts {
+  width: 64px;
+}
+
+.alza-price-tracker-unit-hint {
+  margin: 10px 0 0;
+  color: #666666;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.alza-price-tracker-unit-result {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: #f8f8f8;
+  color: #00275b;
+  font-weight: 700;
+}
+
+.alza-price-tracker-unit-result[hidden] {
+  display: none;
+}
+
+.alza-price-tracker-unit-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.alza-price-tracker-unit-reset {
+  margin-left: auto;
+}
+
 /* Blok ceny má u Alzy pevnou výšku 100 px – s řádkem navíc by štítek přetekl přes "Skladem" */
 #boxes .price:has(.alza-price-tracker-param-price) {
   height: auto !important;
@@ -1560,7 +1678,7 @@ html[data-alza-price-tracker-unit-price] #boxes .price--with-unit-price {
   cursor: progress;
 }
 
-/* Filtr slev v liště kategorie: „Sleva [aspoň X %]“ a „Jen s kupónem“ */
+/* Filtr slev v liště kategorie: „Sleva [aspoň X %]“, zaškrtávátka a „Typ ceny“ */
 .alza-price-tracker-unit-toolbar-discount {
   display: inline-flex;
   flex-wrap: wrap;
@@ -1569,7 +1687,7 @@ html[data-alza-price-tracker-unit-price] #boxes .price--with-unit-price {
 }
 
 .alza-price-tracker-unit-toolbar-status {
-  color: #00275b;
+  color: var(--azx-icon, #00275b);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -1619,10 +1737,50 @@ html[data-alza-price-tracker-unit-price] #boxes .price--with-unit-price {
   visibility: hidden;
 }
 
+/* AllyZap Extra – rozpočet nákupního seznamu v liště (list-toolbar.js updateListBudget) */
+.alza-price-tracker-budget {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  font-size: 13px;
+  color: #212121;
+}
+
+.alza-price-tracker-budget-currency {
+  margin-right: 4px;
+  font-weight: 500;
+  color: #444;
+}
+
+.alza-price-tracker-budget-bar {
+  flex: 0 0 140px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #eef0f3;
+}
+
+.alza-price-tracker-budget-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--azx-text, #164194);
+}
+
+.alza-price-tracker-budget--over .alza-price-tracker-budget-text {
+  color: #c62828;
+  font-weight: 600;
+}
+
+.alza-price-tracker-budget--over .alza-price-tracker-budget-bar i {
+  background: #c62828;
+}
+
 .alza-price-tracker-quantity-total-label {
   display: block;
   font-size: 12px;
-  color: #757575;
+  color: #666666; /* WCAG AA i na šedé dlaždici (#f8f8f8) */
 }
 
 .alza-price-tracker-quantity-total-value {
@@ -1845,10 +2003,10 @@ html[data-alza-price-tracker-unit-price] #boxes .price--with-unit-price {
 .alza-price-tracker-cart-warning-actions button {
   height: 36px;
   padding: 0 14px;
-  border: 1px solid #cceafa;
+  border: 1px solid var(--azx-pill, #cceafa);
   border-radius: 18px;
   background: #fff;
-  color: #164194;
+  color: var(--azx-text, #164194);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
@@ -1958,7 +2116,7 @@ html[data-alza-price-tracker-unit-price] #boxes .price--with-unit-price {
 }
 
 .alza-price-tracker-code-copy:hover::before {
-  background: #00275b;
+  background: var(--azx-icon, #00275b);
 }
 
 .alza-price-tracker-code-copy--done::before,
@@ -1973,10 +2131,10 @@ html[data-alza-price-tracker-unit-price] #boxes .price--with-unit-price {
   margin-left: auto;
   height: 30px;
   padding: 0 12px;
-  border: 1px solid #cceafa;
+  border: 1px solid var(--azx-pill, #cceafa);
   border-radius: 16px;
   background: #fff;
-  color: #164194;
+  color: var(--azx-text, #164194);
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -2111,7 +2269,7 @@ a.alza-price-tracker-cart-warning-name:hover {
 }
 
 .alza-price-tracker-price-card-extra {
-  color: #8a8a8a;
+  color: #6b6b6b;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -2218,10 +2376,10 @@ button.alza-price-tracker-basket-chip:disabled {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border: 1px solid #cceafa;
+  border: 1px solid var(--azx-pill, #cceafa);
   border-radius: 999px;
   background: #f5faff;
-  color: #164194;
+  color: var(--azx-text, #164194);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.4;
@@ -2282,7 +2440,7 @@ button.alza-price-tracker-basket-chip:disabled {
   gap: 10px;
   margin: 18px 0 18px !important; /* Alza dává .basic-filter vlastní odsazení */
   padding: 22px 12px 12px !important;
-  border: 1px solid #cceafa;
+  border: 1px solid var(--azx-pill, #cceafa);
   border-radius: 8px;
 }
 
@@ -2304,6 +2462,70 @@ button.alza-price-tracker-basket-chip:disabled {
 .alza-price-tracker-filter-block .alza-price-tracker-unit-toolbar-status {
   font-size: 12px;
   line-height: 1.4;
+}
+
+/* Filtr „Typ ceny“ (issue #7): v liště v řádku za ostatními volbami, v panelu pod čarou pod sebou */
+.alza-price-tracker-unit-toolbar-types {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.alza-price-tracker-unit-toolbar-types-name {
+  color: #6e6e6e;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.alza-price-tracker-filter-block .alza-price-tracker-unit-toolbar-types {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--azx-line, #d9e4f9);
+}
+
+/* Počet produktů za typem: „Cenová bomba (2)“ – blíž než mezera zaškrtávátka (8 px) */
+.alza-price-tracker-price-type-count {
+  margin-left: -4px;
+  color: #6e6e6e;
+}
+
+/* „Moje sleva“ – sleva cenové hladiny účtu, kvůli které filtr vznikl */
+.alza-price-tracker-price-type-benefit > span:first-of-type {
+  font-weight: 500;
+}
+
+/* „ -10 %“ doplněné do nadpisu boxu Super ceny a Cenové bomby – tečkované podtržení: údaj je od rozšíření
+   (vysvětlení v title), barvu a písmo dědí z nadpisu Alzy */
+.alza-price-tracker-save-percent {
+  white-space: nowrap;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
+}
+
+/* Ikonka (i) za stavem filtru a řazení – vysvětlení (kolik má výpis, zúžení filtry Alzy) v nápovědě */
+.alza-price-tracker-status-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 4px;
+  border: 1px solid #0094e7;
+  border-radius: 50%;
+  color: #0094e7;
+  font-size: 10px;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 1px;
+  cursor: help;
 }
 
 /* Štítek „AllyZap“ v levém panelu – na horní hraně boxu (logo samo je absolutní, top -12px) */
@@ -2388,7 +2610,7 @@ button.alza-price-tracker-basket-chip:disabled {
 }
 
 .alza-price-tracker-tiers-row--current {
-  background: #d9e4f9;
+  background: var(--azx-line, #d9e4f9);
   font-weight: 700;
 }
 
@@ -2424,7 +2646,7 @@ button.alza-price-tracker-basket-chip:disabled {
 }
 
 .alza-price-tracker-tiers-bubble-row--current {
-  background: #d9e4f9;
+  background: var(--azx-line, #d9e4f9);
   color: #1a1a1a;
   font-weight: 700;
 }
@@ -2480,7 +2702,7 @@ button.alza-price-tracker-basket-chip:disabled {
   width: min(340px, calc(100vw - 16px));
   box-sizing: border-box;
   padding: 18px 14px 10px;
-  border: 1.5px solid #d9e4f9;
+  border: 1.5px solid var(--azx-line, #d9e4f9);
   border-radius: 8px;
   background: #fff;
   color: #222;
@@ -2502,7 +2724,7 @@ button.alza-price-tracker-basket-chip:disabled {
   height: 12px;
   box-sizing: border-box;
   background: #fff;
-  border: 1.5px solid #d9e4f9;
+  border: 1.5px solid var(--azx-line, #d9e4f9);
   transform: rotate(45deg);
 }
 
@@ -2527,7 +2749,7 @@ button.alza-price-tracker-basket-chip:disabled {
 
 .alza-price-tracker-vouchers-icon {
   display: inline-flex;
-  color: #00275b;
+  color: var(--azx-icon, #00275b);
 }
 
 .alza-price-tracker-vouchers-icon .alza-price-tracker-icon {
@@ -2623,10 +2845,10 @@ button.alza-price-tracker-basket-chip:disabled {
   margin-left: auto;
   height: 30px;
   padding: 0 14px;
-  border: 1px solid #cceafa;
+  border: 1px solid var(--azx-pill, #cceafa);
   border-radius: 16px;
   background: #fff;
-  color: #164194;
+  color: var(--azx-text, #164194);
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -2693,7 +2915,7 @@ button.alza-price-tracker-basket-chip:disabled {
   padding: 2px 0;
   border: none;
   background: none;
-  color: #164194;
+  color: var(--azx-text, #164194);
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -2718,7 +2940,7 @@ button.alza-price-tracker-basket-chip:disabled {
   gap: 6px;
   margin: 16px 0 10px;
   padding: 16px 12px 10px;
-  border: 1.5px solid #d9e4f9;
+  border: 1.5px solid var(--azx-line, #d9e4f9);
   border-radius: 8px;
   font-family: Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
 }
@@ -2786,7 +3008,7 @@ button.alza-price-tracker-basket-chip:disabled {
 .alza-price-tracker-memory-watch {
   border-color: #a8d8f5;
   background: #e8f5fd;
-  color: #00275b;
+  color: var(--azx-icon, #00275b);
   cursor: help;
 }
 
@@ -2869,10 +3091,10 @@ button.alza-price-tracker-basket-chip:disabled {
 .alza-price-tracker-memory-action {
   height: 24px;
   padding: 0 10px;
-  border: 1px solid #cceafa;
+  border: 1px solid var(--azx-pill, #cceafa);
   border-radius: 12px;
   background: #fff;
-  color: #164194;
+  color: var(--azx-text, #164194);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
@@ -2902,9 +3124,9 @@ button.alza-price-tracker-basket-chip:disabled {
   gap: 10px;
   margin: 18px 12px; /* Jako box AllyZap v levém menu (18px nad a pod); po stranách odstup, který boxu dává panel Alzy */
   padding: 14px 12px 8px;
-  border: 1.5px solid #d9e4f9;
+  border: 1.5px solid var(--azx-line, #d9e4f9);
   border-radius: 8px;
-  color: #164194;
+  color: var(--azx-text, #164194);
   font-family: Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
   font-size: 13px;
 }
@@ -2932,7 +3154,7 @@ button.alza-price-tracker-basket-chip:disabled {
   box-sizing: border-box;
   width: 100%;
   padding: 6px 8px;
-  border: 1px solid #cceafa;
+  border: 1px solid var(--azx-pill, #cceafa);
   border-radius: 6px;
   font: inherit;
   font-size: 13px;
@@ -2954,9 +3176,9 @@ button.alza-price-tracker-basket-chip:disabled {
   gap: 10px;
   margin: 18px 12px; /* Jako box AllyZap v levém menu (18px nad a pod); po stranách odstup, který boxu dává panel Alzy */
   padding: 14px 12px 8px;
-  border: 1.5px solid #d9e4f9;
+  border: 1.5px solid var(--azx-line, #d9e4f9);
   border-radius: 8px;
-  color: #164194;
+  color: var(--azx-text, #164194);
   font-family: Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
   font-size: 13px;
 }

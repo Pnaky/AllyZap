@@ -233,6 +233,8 @@ function loadCategory({ storage = {} } = {}) {
       return setTimeout(handler, ms >= 100 ? 0 : ms, ...args);
     },
   });
+  // Dialog ruční kapacity (štítky ho otevírají kliknutím) – v prohlížeči se načítá před category.js
+  vm.runInContext(read("src/content/unit-editor.js"), context, { filename: "src/content/unit-editor.js" });
   vm.runInContext(read("src/category.js"), context, { filename: "src/category.js" });
   const category = vm.runInContext("AlzaUnitPrice", context);
   category.state.domainKey = "alza_cz";

@@ -2,6 +2,10 @@
 <html lang="cs">
   <head>
     <meta charset="UTF-8" />
+    <!-- Vzhled rozšíření (podle systému / světlý / tmavý): engine Tmavé Alzy + src/shared/ui-theme.js – hned při načítání -->
+    <link rel="stylesheet" href="../../css/dark-alza.css" />
+    <script src="../dark-alza.js"></script>
+    <script src="../shared/ui-theme.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- Bez data-i18n: titulek záleží na zobrazeném pohledu (Moje data / Nastavení) – options.js updatePageTitle -->
     <title>Nastavení – AllyZap</title>
@@ -10,7 +14,7 @@
       /* Vzhled jako průvodce nastavením (src/welcome/): ploché pozadí podle systému (světlé / tmavé), bílé karty */
       :root {
         --ink: #1e1e1e;
-        --navy: #263f6a;
+        --navy: var(--az-accent, #263f6a);
         --lime: #c9dd03;
         --blue: #0094e7;
         --text: #212121;
@@ -238,6 +242,11 @@
         margin: 6px 0 0;
         font-size: 13px;
         color: var(--muted);
+      }
+
+      /* Odkaz pod Vzhledem rozšíření (AllyZap Extra → / Tmavá Alza →) se nezalamuje uprostřed */
+      #uiThemeExtraLink {
+        white-space: nowrap;
       }
 
       /* Vyzkoušet notifikace: prohlížeč notifikaci odmítl / má je zakázané */
@@ -745,6 +754,17 @@
         display: none;
       }
 
+      /* Skupina Extra v menu – služby (ne záložky); bez Extra ztlumené se štítkem Extra */
+      .side-extra .side-lock {
+        background: var(--az-accent, #263f6a);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .side-extra .tab.locked > span:first-child {
+        opacity: 0.55;
+      }
+
       .tab[aria-selected="true"] .tab-count {
         background: #e6f4fd;
         color: #164194;
@@ -795,11 +815,38 @@
         font-size: 12px;
       }
 
+      .side-foot .credits {
+        margin-top: 2px;
+      }
+
+      .side-foot .credits a {
+        color: inherit;
+        font-weight: 600;
+      }
+
       /* Nadpis karty = vybraná položka panelu (updatePanelTitle) */
       .panel-title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 6px;
         margin: 0 0 6px;
         font-size: 19px;
         line-height: 1.3;
+      }
+
+      /* Ceny bez DPH (volba v účtu Alzy) – štítek vpravo v nadpisu karet s cenami (updatePanelTitle), jako v popupu */
+      .panel-vat {
+        align-self: center;
+        margin-left: auto;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: #eef2f8;
+        color: var(--az-accent, #263f6a);
+        font-size: 12.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: help;
       }
 
       .panel-count {
@@ -1221,8 +1268,110 @@
         margin: 20px 0 4px;
         font-size: 15px;
       }
+
+      /* AllyZap Extra – stav, vzorky motivů, náhled ikony */
+      .extra-status {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 4px 0 6px;
+        padding: 11px 13px;
+        border-radius: 12px;
+        background: var(--az-accent-soft, #eef2f8);
+      }
+
+      .extra-status p {
+        margin: 0;
+        font-size: 13px;
+        color: #4a4f57;
+      }
+
+      .extra-badge {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--az-accent, #263f6a);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .extra-badge .alza-price-tracker-icon {
+        color: #c9dd03;
+      }
+
+      .extra-status.off .extra-badge {
+        background: #9aa3b0;
+      }
+
+      .extra-status.off .extra-badge .alza-price-tracker-icon {
+        color: #fff;
+      }
+
+      .theme-swatches {
+        display: inline-flex;
+        gap: 5px;
+      }
+
+      .theme-swatches button {
+        width: 20px;
+        height: 20px;
+        padding: 0;
+        border: 2px solid #fff;
+        border-radius: 50%;
+        box-shadow: 0 0 0 1px #cfd3da;
+        cursor: pointer;
+      }
+
+      .theme-swatches button[aria-pressed="true"] {
+        box-shadow: 0 0 0 2px var(--text);
+      }
+
+      .icon-preview {
+        border-radius: 5px;
+      }
+
+      /* Faktury za rok (options-invoices.js) */
+      .invoices-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 18px;
+        margin: 12px 0;
+      }
+
+      .invoices-option {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13.5px;
+      }
+
+      .invoices-summary {
+        margin: 6px 0;
+        font-size: 18px;
+        font-weight: 700;
+      }
+
+      .invoices-foot {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-top: 12px;
+      }
+
+      .invoices-foot progress {
+        flex: 1;
+      }
+
+      /* Stáhnout faktury vpravo i bez průběhu (tlačítko AlzaDialog má margin: 0 !important) */
+      .invoices-foot > button {
+        margin-left: auto !important;
+      }
     </style>
-    <!-- Dialog historie cen z content scriptu (třídy alza-price-tracker-…) -->
+    <!-- Dialogy (AlzaDialog: potvrzení, faktury) a dialog historie cen z content scriptu (třídy alza-price-tracker-…) -->
+    <link rel="stylesheet" href="../../css/dialog.css" />
     <link rel="stylesheet" href="../../css/main.css" />
   </head>
 
@@ -1257,6 +1406,15 @@
             <span data-i18n="tabData">Uložená data</span> <span class="tab-count" id="countData"></span>
           </button>
         </div>
+        <!-- Přehledy a služby na jedno kliknutí (options-extra.js renderSideExtra): přehled roku (pro všechny) a srovnání
+             v nové záložce, faktury dialog. Srovnání a faktury jsou Extra – bez něj ztlumené se štítkem (text Extra / Brzy doplní renderSideExtra) a vedou
+             na záložku AllyZap Extra. Nejsou to záložky -->
+        <h2 class="side-title" data-i18n="viewExtra">Přehledy</h2>
+        <div class="side-tabs side-extra" id="sideExtra" aria-label="Přehledy a služby" data-i18n-label="extraSideLabel">
+          <button type="button" class="tab" id="sideYear"><span data-i18n="sideYear">Rok s AllyZap</span></button>
+          <button type="button" class="tab" id="sidePrices"><span data-i18n="sidePrices">Srovnání cen</span> <span class="tab-count side-lock" hidden>Extra</span></button>
+          <button type="button" class="tab" id="sideInvoices"><span data-i18n="sideInvoices">Faktury za rok</span> <span class="tab-count side-lock" hidden>Extra</span></button>
+        </div>
         <h2 class="side-title" data-i18n="viewSettings">Nastavení</h2>
         <div class="side-tabs" role="tablist" aria-orientation="vertical" aria-label="Nastavení" data-i18n-label="settingsTabsLabel">
           <button type="button" class="tab" role="tab" id="settings-tracking-button" aria-controls="settings-tracking" data-settings-tab="tracking">
@@ -1278,6 +1436,9 @@
           <button type="button" class="tab" role="tab" id="settings-general-button" aria-controls="settings-general" data-settings-tab="general">
             <span data-i18n="general">Obecné</span>
           </button>
+          <button type="button" class="tab" role="tab" id="settings-extra-button" aria-controls="settings-extra" data-settings-tab="extra">
+            <span data-icon="star"></span><span data-i18n="extraTab">AllyZap Extra</span>
+          </button>
           <button type="button" class="tab" role="tab" id="settings-log-button" aria-controls="settings-log" data-settings-tab="log">
             <span data-i18n="tabLog">Logy běhů</span> <span class="tab-count" id="countLog"></span>
           </button>
@@ -1289,7 +1450,11 @@
           <a class="side-link" id="newsLink" href="../welcome/welcome.html#news" target="_blank" data-i18n="newsLink" data-i18n-title="newsLinkTitle">Co je nového</a>
           <a class="side-link" href="../welcome/welcome.html#check" target="_blank" data-i18n="welcomeLink" data-i18n-title="welcomeLinkTitle">Průvodce</a>
           <a class="side-link" id="helpLink" href="../help/help.html" target="_blank" data-i18n="helpLink" data-i18n-title="helpLinkTitle">Nápověda</a>
+          <!-- Web (v jazyce rozšíření, AlzaCore.getWebsiteUrl), zdrojový kód a autor (AlzaCore.links) -->
+          <a class="side-link" id="webLink" href="https://allyzap.cz/" target="_blank" rel="noopener" data-i18n="webLink" data-i18n-title="webLinkTitle">Web allyzap.cz</a>
+          <a class="side-link" id="repoLink" href="https://github.com/Pnaky/AllyZap" target="_blank" rel="noopener" data-i18n="repoLink" data-i18n-title="repoLinkTitle">Zdrojový kód</a>
           <span class="version" id="version"></span>
+          <span class="version credits"><span data-i18n="credits">Vytvořil</span> <a id="authorLink" href="https://www.janpnakovic.cz" target="_blank" rel="noopener">Jan Pňakovič</a></span>
         </div>
       </aside>
 
@@ -1532,6 +1697,20 @@
                 </select>
               </span>
             </div>
+            <div class="row">
+              <span class="label"
+                ><span data-i18n="uiTheme">Vzhled rozšíření</span> <span class="info" tabindex="0" role="note" data-i18n-tip="uiThemeTip">?</span></span
+              >
+              <span class="controls">
+                <select name="uiTheme">
+                  <option value="system" data-i18n="uiThemeSystem">podle systému</option>
+                  <option value="light" data-i18n="uiThemeLight">světlý</option>
+                  <option value="dark" data-i18n="uiThemeDark">tmavý</option>
+                </select>
+              </span>
+            </div>
+            <!-- Tmavá i Alza: bez Extra pozvánka do Extra, s Extra odkaz na Tmavou Alzu (options-extra.js renderUiThemeNote) -->
+            <p class="note" id="uiThemeExtraNote" hidden><span id="uiThemeExtraText"></span> <a href="#s-extra" id="uiThemeExtraLink"></a></p>
             <h2 class="group">
               <span class="label"
                 ><span data-i18n="backup">Záloha dat</span> <span class="info" tabindex="0" role="note" data-i18n-tip="backupNote">?</span></span
@@ -1576,6 +1755,113 @@
                 <button type="button" id="wipeData" class="danger-button" disabled>Smazat</button>
               </div>
             </details>
+          </div>
+        </div>
+      </section>
+      <!-- AllyZap Extra (src/shared/extra.js, options-extra.js): funkce Extra jdou ovládat jen se zapnutým Extra
+           (updateDependentRows); deník nákupů je pro všechny -->
+      <section class="tab-panel settings-panel" id="settings-extra" role="tabpanel" aria-labelledby="settings-extra-button" hidden>
+        <div class="settings-columns">
+          <div class="settings-col">
+            <div class="extra-status" id="extraStatus">
+              <span class="extra-badge"><span data-icon="star"></span><span id="extraStatusBadge">Extra</span></span>
+              <p id="extraStatusText"></p>
+            </div>
+            <div class="row" id="extraEnabledRow">
+              <span class="label"
+                ><span id="extraEnabledLabel" data-i18n="extraEnabled">AllyZap Extra (partnerské odkazy Alzy)</span>
+                <span class="info" tabindex="0" role="note" data-i18n-tip="extraEnabledTip">?</span></span
+              >
+              <span class="controls"><input type="checkbox" class="switch" name="extraEnabled" /></span>
+            </div>
+            <h2 class="group" data-i18n="extraFeatures">Přehledy a služby</h2>
+            <div class="row">
+              <span class="label"
+                ><span data-i18n="extraYear">Rok s AllyZap</span> <span class="info" tabindex="0" role="note" data-i18n-tip="extraYearTip">?</span></span
+              >
+              <span class="controls"><button type="button" id="openYear" data-i18n="extraYearOpen">Otevřít přehled</button></span>
+            </div>
+            <div class="row">
+              <span class="label"
+                ><span data-i18n="monthlySummary">Měsíční souhrn</span>
+                <span class="info" tabindex="0" role="note" data-i18n-tip="monthlySummaryTip">?</span></span
+              >
+              <span class="controls" id="monthlySummaryRow"><input type="checkbox" class="switch" name="monthlySummary" /></span>
+            </div>
+            <div class="row">
+              <span class="label"
+                ><span data-i18n="extraInvoices">Faktury za rok</span>
+                <span class="info" tabindex="0" role="note" data-i18n-tip="extraInvoicesTip">?</span></span
+              >
+              <span class="controls" id="extraInvoicesRow"><button type="button" id="openInvoices" data-i18n="extraInvoicesOpen">Otevřít</button></span>
+            </div>
+            <div class="row">
+              <span class="label"
+                ><span data-i18n="extraPrices">Srovnání cen a kdy koupit</span>
+                <span class="info" tabindex="0" role="note" data-i18n-tip="extraPricesTip">?</span></span
+              >
+              <span class="controls" id="extraPricesRow"><button type="button" id="openPrices" data-i18n="extraYearOpen">Otevřít přehled</button></span>
+            </div>
+            <p class="note" id="extraLockedNote" data-i18n="extraLocked" hidden>Funkce Extra se odemknou zapnutím AllyZap Extra.</p>
+          </div>
+          <div class="settings-col">
+            <h2 data-i18n="extraLook">Vzhled</h2>
+            <div class="row">
+              <span class="label"
+                ><span data-i18n="extraTheme">Barva rozšíření</span> <span class="info" tabindex="0" role="note" data-i18n-tip="extraThemeTip">?</span></span
+              >
+              <span class="controls" id="extraThemeRow">
+                <span class="theme-swatches" id="themeSwatches"></span>
+                <select name="extraTheme">
+                  <option value="navy" data-i18n="theme_navy">Klasik</option>
+                  <option value="blue" data-i18n="theme_blue">Modrá</option>
+                  <option value="lime" data-i18n="theme_lime">Limetka</option>
+                  <option value="orange" data-i18n="theme_orange">Oranž</option>
+                  <option value="green" data-i18n="theme_green">Les</option>
+                  <option value="plum" data-i18n="theme_plum">Švestka</option>
+                </select>
+              </span>
+            </div>
+            <div class="row">
+              <span class="label"
+                ><span data-i18n="extraIcon">Ikona na liště</span> <span class="info" tabindex="0" role="note" data-i18n-tip="extraIconTip">?</span></span
+              >
+              <span class="controls" id="extraIconRow">
+                <img class="icon-preview" id="iconPreview" src="../../img/icon-32.png" alt="" width="20" height="20" />
+                <select name="extraIcon">
+                  <option value="default" data-i18n="icon_default">Základní</option>
+                  <option value="gold" data-i18n="icon_gold">Zlatý rámeček</option>
+                  <option value="navy" data-i18n="icon_navy">Navy dlaždice</option>
+                  <option value="xmas" data-i18n="icon_xmas">Vánoční</option>
+                </select>
+              </span>
+            </div>
+            <div class="row">
+              <span class="label"
+                ><span data-i18n="darkAlza">Tmavá Alza</span> <span class="info" tabindex="0" role="note" data-i18n-tip="darkAlzaTip">?</span></span
+              >
+              <span class="controls" id="darkAlzaRow">
+                <select name="darkAlza">
+                  <option value="off" data-i18n="darkAlzaOff">vypnuto</option>
+                  <option value="on" data-i18n="darkAlzaOn">zapnuto</option>
+                  <option value="auto" data-i18n="darkAlzaAuto">podle vzhledu rozšíření</option>
+                </select>
+              </span>
+            </div>
+            <h2 class="group" data-i18n="journalTitle">Deník nákupů</h2>
+            <div class="row">
+              <span class="label"
+                ><span data-i18n="journal">Vést deník nákupů</span> <span class="info" tabindex="0" role="note" data-i18n-tip="journalTip">?</span></span
+              >
+              <span class="controls"><input type="checkbox" class="switch" name="journal" /></span>
+            </div>
+            <p class="note" data-i18n="journalNote">Jen v tomto prohlížeči, zvlášť pro každý účet Alzy. Nic se nikam neposílá.</p>
+            <p class="note" id="journalLockedNote" data-i18n="journalNoteLocked" hidden>Deník běží i bez Extra, aby měl přehled roku po zapnutí hned data. Vypnout ho můžete kdykoli.</p>
+            <p class="note" id="journalStats"></p>
+            <div class="buttons">
+              <button type="button" id="journalExport" data-i18n="journalExport">Export (CSV)</button>
+              <button type="button" id="journalDelete" data-i18n="journalDelete">Smazat deník…</button>
+            </div>
           </div>
         </div>
       </section>
@@ -1787,7 +2073,9 @@
     </div>
 
     <script src="../shared/core.js"></script>
+    <script src="../shared/extra.js"></script>
     <script src="../shared/icons.js"></script>
+    <script src="../shared/dialog.js"></script>
     <script src="../shared/store.js"></script>
     <!-- Kvůli dialogu historie cen (AlzaPriceTracker.openHistoryDialog) – mimo Alzu se content script sám nespustí.
          Stejné soubory a pořadí jako content_scripts v manifestu (hlídá tests/content-scripts.test.js) -->
@@ -1804,14 +2092,19 @@
     <script src="../content/list-toolbar.js"></script>
     <script src="../content/insights.js"></script>
     <script src="../content/history-chart.js"></script>
+    <script src="../content/unit-editor.js"></script>
     <script src="../content/product-panel.js"></script>
     <script src="../content/watch.js"></script>
+    <script src="../content/notices.js"></script>
     <script src="../content/start.js"></script>
+    <script src="../shared/year.js"></script>
     <script src="options-texts.js"></script>
     <script src="options-backup.js"></script>
     <script src="options.js"></script>
     <script src="options-owned.js"></script>
     <script src="options-vouchers.js"></script>
     <script src="options-hidden.js"></script>
+    <script src="options-extra.js"></script>
+    <script src="options-invoices.js"></script>
   </body>
 </html>

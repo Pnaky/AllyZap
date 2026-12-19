@@ -105,8 +105,9 @@ class FakeElement {
     for (let node = this; node; node = node.parentNode) (node.listeners?.get(type) || []).forEach((listener) => listener(event));
     return event;
   }
+  // Klik uživatele (isTrusted) – tlačítka karty klik vyvolaný skriptem stránky nepřijmou (audit 2026-12-07)
   click() {
-    this.dispatch("click");
+    this.dispatch("click", { isTrusted: true });
   }
   focus() {
     this.ownerDocument.activeElement = this;
@@ -800,6 +801,8 @@ async function renderRestock(histories, buys) {
     productLink: (url, name) => Object.assign(document.createElement("a"), { href: url, textContent: name }),
     nameFromUrl: (url) => url,
     ownedHistories: histories,
+    ownedNetRate: () => null, // Ceny s DPH (volba „bez DPH“ v účtu Alzy vypnutá)
+    ownedItemNetRate: () => null, // … i u řádku produktu (sazba ze záznamu ceny)
   });
   const source = read("src/options/options-owned.js").match(/async function renderOwnedRestock\(rows\) \{[\s\S]*?\n\}\n/)[0];
   vm.runInContext(source, context, { filename: "src/options/options-owned.js" });

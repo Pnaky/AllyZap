@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Vzhled rozšíření (podle systému / světlý / tmavý): engine Tmavé Alzy + src/shared/ui-theme.js – hned při načítání -->
+    <link rel="stylesheet" href="../../css/dark-alza.css" />
+    <script src="../dark-alza.js"></script>
+    <script src="../shared/ui-theme.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Srovnání cen a kdy koupit</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+    <!-- AllyZap Extra – srovnání historie cen až 4 produktů v jednom grafu a „Kdy koupit“ (nejlevnější měsíce hlídaných
+         produktů z jejich historie – AlzaYear.bestMonths). Jen z dat v prohlížeči (prices.js) -->
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 28px 16px 56px;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+        font-size: 15px;
+        line-height: 1.5;
+        color: #212121;
+      }
+
+      .wrap {
+        max-width: 960px;
+        margin: 0 auto;
+      }
+
+      .card {
+        margin-bottom: 16px;
+        padding: 20px 22px;
+        border: 1px solid var(--card-border);
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: var(--card-shadow);
+      }
+
+      h2 {
+        margin: 0 0 4px;
+        font-size: 18px;
+      }
+
+      .note {
+        margin: 0 0 12px;
+        color: #4a4f57;
+        font-size: 13.5px;
+      }
+
+      /* Upozornění „Nejvýš 4 produkty“ pod hledáním (prices.js showLimit) */
+      .note.limit-note {
+        margin: 6px 0 0;
+        color: #b42318;
+        font-weight: 600;
+      }
+
+      .picker {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .picker input[type="search"] {
+        flex: 1;
+        min-width: 220px;
+        padding: 8px 10px;
+        border: 1px solid #cfd3da;
+        border-radius: 8px;
+        font: inherit;
+      }
+
+      .results {
+        max-height: 180px;
+        margin: 8px 0;
+        overflow: auto;
+        border: 1px solid #eef0f3;
+        border-radius: 8px;
+      }
+
+      .results button {
+        display: block;
+        width: 100%;
+        padding: 6px 10px;
+        border: 0;
+        border-bottom: 1px solid #f0f1f4;
+        background: #fff;
+        font: inherit;
+        font-size: 13.5px;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .results button:hover,
+      .results button:focus-visible {
+        background: #eef2f8;
+      }
+
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 6px 0 10px;
+      }
+
+      .chips span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 6px 4px 10px;
+        border-radius: 999px;
+        background: #f6f7f9;
+        font-size: 13px;
+      }
+
+      .chips i {
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+      }
+
+      .chips button {
+        border: 0;
+        background: none;
+        color: #4a4f57;
+        font-size: 16px;
+        line-height: 1;
+        cursor: pointer;
+      }
+
+      .chart {
+        position: relative;
+      }
+
+      .chart svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      .tip {
+        position: absolute;
+        top: 8px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: #14161a;
+        color: #fff;
+        font-size: 12.5px;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+
+      th {
+        padding: 4px;
+        color: #4a4f57;
+        font-weight: 600;
+        text-align: center;
+      }
+
+      th:first-child,
+      td:first-child {
+        max-width: 280px;
+        overflow: hidden;
+        text-align: left;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      td {
+        padding: 3px;
+        border-top: 1px solid #f0f1f4;
+      }
+
+      td.month {
+        height: 26px;
+        border: 2px solid #fff;
+        border-radius: 6px;
+      }
+
+      td.best-label {
+        color: #4a4f57;
+        white-space: nowrap;
+      }
+
+      td.best-label b {
+        color: #212121;
+      }
+
+      .legend {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        margin-top: 8px;
+        color: #4a4f57;
+        font-size: 12px;
+      }
+
+      .legend i {
+        width: 16px;
+        height: 10px;
+        border-radius: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="app-header">
+        <img src="../../img/icon-48.png" alt="" />
+        <div><span class="app-title" id="title"></span><span class="app-sub" id="subtitle"></span></div>
+      </header>
+      <main id="content"></main>
+    </div>
+    <script src="../shared/core.js"></script>
+    <script src="../shared/extra.js"></script>
+    <script src="../shared/icons.js"></script>
+    <script src="../shared/year.js"></script>
+    <script src="prices.js"></script>
+  </body>
+</html>

@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Vzhled rozšíření (podle systému / světlý / tmavý): engine Tmavé Alzy + src/shared/ui-theme.js – hned při načítání -->
+    <link rel="stylesheet" href="../../css/dark-alza.css" />
+    <script src="../dark-alza.js"></script>
+    <script src="../shared/ui-theme.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rok s AllyZap</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+    <!-- Rok s AllyZap (AllyZap Extra) – přehled roku z dat v prohlížeči (src/shared/year.js) a příběh na celou
+         obrazovku, jehož karty jdou uložit jako obrázek 1080 × 1920 (year.js drawStory). Barvy karet = barvy značky -->
+    <style>
+      :root {
+        --navy: var(--az-accent, #263f6a);
+        --lime: #c9dd03;
+        --orange: #ee771a;
+        --blue: #0094e7;
+        --ink: #14161a;
+        --text: #212121;
+        --muted: #4a4f57;
+        --line: #eef0f3;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 28px 16px 56px;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+        font-size: 15px;
+        line-height: 1.5;
+        color: var(--text);
+      }
+
+      .wrap {
+        max-width: 960px;
+        margin: 0 auto;
+      }
+
+      .app-header .spacer {
+        flex: 1;
+      }
+
+      .app-header select,
+      .app-header button {
+        padding: 7px 12px;
+        border: 1px solid var(--head-btn-border);
+        border-radius: 8px;
+        background: var(--head-btn-bg);
+        color: var(--head-btn-fg);
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--navy);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .badge .alza-price-tracker-icon {
+        color: var(--lime);
+      }
+
+      .card {
+        padding: 18px 20px;
+        border: 1px solid var(--card-border);
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: var(--card-shadow);
+      }
+
+      .notice {
+        max-width: 620px;
+        margin: 40px auto;
+        text-align: center;
+      }
+
+      .notice h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+      }
+
+      .notice p {
+        color: var(--muted);
+      }
+
+      .primary {
+        display: inline-flex;
+        align-items: center;
+        padding: 10px 16px;
+        border: 0;
+        border-radius: 10px;
+        background: var(--navy);
+        color: #fff;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .primary .alza-price-tracker-icon {
+        color: #fff;
+      }
+
+      .hero {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr;
+        gap: 28px;
+        align-items: center;
+        padding: 28px 30px;
+        border-radius: 14px;
+        background: var(--navy);
+        color: #fff;
+      }
+
+      .hero small {
+        color: var(--lime);
+        font-size: 12.5px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        text-transform: uppercase;
+      }
+
+      .hero h1 {
+        margin: 6px 0 8px;
+        font-size: 30px;
+        line-height: 1.15;
+      }
+
+      .hero p {
+        margin: 0;
+        color: #d5dbe5;
+        font-size: 14px;
+      }
+
+      .hero .play {
+        margin-top: 16px;
+        background: var(--lime);
+        color: var(--ink);
+      }
+
+      .big {
+        font-size: 56px;
+        font-weight: 800;
+        line-height: 1;
+        letter-spacing: -1px;
+      }
+
+      .big span {
+        margin-left: 6px;
+        font-size: 22px;
+        font-weight: 700;
+      }
+
+      .split {
+        margin: 14px 0 0;
+        padding: 0;
+        list-style: none;
+        color: #d5dbe5;
+        font-size: 13.5px;
+      }
+
+      .split li {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 5px 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.14);
+      }
+
+      .split b {
+        color: #fff;
+        white-space: nowrap;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-auto-flow: dense;
+        gap: 14px;
+        margin-top: 14px;
+      }
+
+      .tile {
+        padding: 18px 20px;
+        border: 1px solid var(--card-border);
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: var(--card-shadow);
+      }
+
+      .tile.wide {
+        grid-column: span 2;
+      }
+
+      .tile h3 {
+        display: flex;
+        align-items: center;
+        margin: 0 0 8px;
+        color: #6b6b6b;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .num {
+        font-size: 34px;
+        font-weight: 800;
+        line-height: 1.1;
+      }
+
+      .num span {
+        margin-left: 4px;
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      .sub {
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 13.5px;
+      }
+
+      .sub b {
+        color: var(--text);
+      }
+
+      .empty {
+        color: #8a8a8a;
+        font-size: 13px;
+      }
+
+      .prod {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        margin-top: 10px;
+        padding: 10px;
+        border-radius: 10px;
+        background: #f6f7f9;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .prod img {
+        flex: none;
+        width: 44px;
+        height: 44px;
+        object-fit: contain;
+        border-radius: 8px;
+        background: #fff;
+      }
+
+      .prod b {
+        display: block;
+        color: var(--text);
+      }
+
+      a.prod {
+        color: var(--muted);
+        text-decoration: none;
+      }
+
+      a.prod:hover b {
+        text-decoration: underline;
+      }
+
+      .prod.prod-lg img {
+        width: 72px;
+        height: 72px;
+      }
+
+      .prod.prod-lg b {
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+      }
+
+      .num.text {
+        overflow: hidden;
+        font-size: 28px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .numbers {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .numbers .cell {
+        container-type: inline-size;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: #f6f7f9;
+      }
+
+      /* Čísla řady se zmenší podle šířky dlaždice (cqi) a nejdelší hodnoty v řadě (--chars na .numbers z year.js) –
+         částka s měnou („232 960 Kč“, „1 234 567 Ft“) se vejde celá i do úzké, všechna čísla řady stejně velká, nejvýš 22 px */
+      .numbers b {
+        display: block;
+        overflow: hidden;
+        font-size: clamp(13px, calc(155cqi / var(--chars, 1)), 22px);
+        font-weight: 800;
+        line-height: 1.15;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .numbers span {
+        display: block;
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+
+      .numbers small {
+        display: block;
+        color: #6b6b6b;
+        font-size: 11.5px;
+      }
+
+      .tile.note {
+        padding: 12px 18px;
+        border-style: dashed;
+        background: transparent;
+        box-shadow: none;
+      }
+
+      .tile.note p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .tile.invite {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr auto;
+        gap: 18px;
+        align-items: center;
+        border-color: var(--navy);
+      }
+
+      .tile.invite h3 {
+        color: var(--navy);
+        font-size: 16px;
+      }
+
+      .invite-list {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 16px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 13.5px;
+      }
+
+      .invite-list li {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .invite-list .alza-price-tracker-icon {
+        flex: none;
+        color: var(--navy);
+      }
+
+      .old {
+        color: #6b6b6b;
+        text-decoration: line-through;
+      }
+
+      .heat-wrap {
+        display: flex;
+        gap: 26px;
+        align-items: flex-start;
+      }
+
+      .heat {
+        display: grid;
+        grid-template-columns: 22px repeat(8, 28px);
+        gap: 2px;
+        font-size: 11px;
+        color: #6b6b6b;
+      }
+
+      .heat i {
+        display: block;
+        height: 20px;
+        border-radius: 4px;
+      }
+
+      .heat-legend {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        margin-top: 6px;
+        color: #6b6b6b;
+        font-size: 11px;
+      }
+
+      .heat-legend i {
+        width: 14px;
+        height: 10px;
+        border-radius: 2px;
+      }
+
+      .bar {
+        display: flex;
+        gap: 2px;
+        height: 14px;
+        margin: 12px 0 8px;
+      }
+
+      .bar span {
+        border-radius: 4px;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .legend i {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 6px;
+        border-radius: 3px;
+      }
+
+      .list {
+        margin: 6px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .list li {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        padding: 5px 0;
+        border-top: 1px solid var(--line);
+        font-size: 13.5px;
+      }
+
+      .list li:first-child {
+        border-top: 0;
+      }
+
+      .list em {
+        color: #6b6b6b;
+        font-style: normal;
+      }
+
+      .tile.full {
+        grid-column: 1 / -1;
+      }
+
+      .spend {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1.1fr;
+        gap: 22px;
+      }
+
+      .spend h4 {
+        margin: 0 0 8px;
+        color: #6b6b6b;
+        font-size: 12.5px;
+      }
+
+      /* Jedna mřížka pro celý sloupec: název | pruh | částka – pruhy pod sebou zarovnané */
+      .spend-list {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 70px max-content;
+        gap: 6px 8px;
+        align-items: center;
+        font-size: 13px;
+      }
+
+      .spend-list b {
+        text-align: right;
+      }
+
+      .spend-name small {
+        color: #6b6b6b;
+        font-size: 12px;
+      }
+
+      .spend-name {
+        display: flex;
+        gap: 4px;
+        min-width: 0;
+        white-space: nowrap;
+      }
+
+      .spend-name span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .spend-name small {
+        flex: none;
+      }
+
+      .spend-track {
+        height: 8px;
+        border-radius: 4px;
+        background: #eef0f3;
+      }
+
+      .spend-track i {
+        display: block;
+        height: 8px;
+        border-radius: 4px;
+        background: var(--navy);
+      }
+
+      .spend-months {
+        display: grid;
+        grid-template-columns: repeat(12, 1fr);
+        gap: 4px;
+        height: 110px;
+        align-items: end;
+      }
+
+      .spend-month {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        height: 100%;
+        color: #6b6b6b;
+        font-size: 11px;
+      }
+
+      .spend-pair {
+        display: flex;
+        flex: 1;
+        gap: 2px;
+        align-items: flex-end;
+        width: 100%;
+      }
+
+      .spend-pair i {
+        flex: 1;
+        min-height: 2px;
+        border-radius: 3px 3px 0 0;
+      }
+
+      .spend-pair i.now,
+      .dot.now {
+        background: var(--navy);
+      }
+
+      .spend-pair i.before,
+      .dot.before {
+        background: #a9bcdc;
+      }
+
+      .legend .dot {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 6px;
+        border-radius: 3px;
+      }
+
+      .badges {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+      }
+
+      .badge-item {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 12px;
+        border-radius: 12px;
+        background: #f6f7f9;
+        color: #6b6b6b;
+        font-size: 12.5px;
+      }
+
+      .badge-item b {
+        color: #4a4f57;
+        font-size: 13.5px;
+      }
+
+      .badge-item.on {
+        background: #fff8e1;
+        color: var(--muted);
+      }
+
+      .badge-item.on b {
+        color: var(--text);
+      }
+
+      .badge-icon {
+        display: grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        margin-bottom: 4px;
+        border-radius: 50%;
+        background: #e5e7eb;
+      }
+
+      .badge-icon .alza-price-tracker-icon {
+        margin: 0;
+        color: #6b6b6b;
+      }
+
+      .badge-item.on .badge-icon {
+        background: #d4a017;
+      }
+
+      .badge-item.on .badge-icon .alza-price-tracker-icon {
+        color: #fff;
+      }
+
+      .delivery-cols {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr;
+        gap: 24px;
+      }
+
+      .prices-link {
+        display: inline-block;
+        margin-top: 14px;
+        color: var(--navy);
+        font-weight: 700;
+      }
+
+      .foot {
+        margin-top: 16px;
+        color: var(--head-sub);
+        font-size: 13px;
+      }
+
+      /* Příběh na celou obrazovku */
+      .story-layer {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background: rgba(10, 12, 16, 0.94);
+        backdrop-filter: blur(6px);
+      }
+
+      .story-side {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .story-side button {
+        padding: 10px 16px;
+        border: 0;
+        border-radius: 999px;
+        background: #fff;
+        color: var(--ink);
+        font: inherit;
+        font-weight: 800;
+        cursor: pointer;
+      }
+
+      .story-side button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+
+      .story-side button.alt {
+        background: rgba(255, 255, 255, 0.16);
+        color: #fff;
+      }
+
+      /* Dialog odkazu ke sdílení (AlzaDialog, vzhled v css/dialog.css): volba částek, odkaz písmem kódu, tip menším */
+      .link-dialog .alza-price-tracker-dialog-check {
+        margin-top: 4px;
+      }
+
+      .link-dialog .link-url {
+        margin-top: 12px !important;
+        font: 12px ui-monospace, Consolas, monospace !important;
+      }
+
+      .link-dialog .link-tip {
+        margin: 10px 0 0;
+        color: #6e6e6e;
+        font-size: 12.5px;
+        line-height: 1.45;
+      }
+
+      @media (max-width: 760px) {
+        .hero,
+        .grid {
+          grid-template-columns: 1fr;
+        }
+
+        .tile.wide {
+          grid-column: auto;
+        }
+
+        .numbers {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .tile.invite {
+          grid-template-columns: 1fr;
+        }
+
+        .story-layer {
+          flex-direction: column;
+        }
+
+        .story-side {
+          flex-direction: row;
+        }
+      }
+    </style>
+    <link rel="stylesheet" href="story.css" />
+    <!-- Dialog odkazu ke sdílení (AlzaDialog – year.js openLinkDialog) -->
+    <link rel="stylesheet" href="../../css/dialog.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="app-header">
+        <img src="../../img/icon-48.png" alt="" />
+        <div><span class="app-title" id="title">Rok s AllyZap</span><span class="app-sub" id="subtitle"></span></div>
+        <span class="spacer"></span>
+        <span class="badge" id="badge" hidden><span data-icon="star"></span><span id="badgeText">Extra</span></span>
+        <select id="year" aria-label="Rok"></select>
+      </header>
+      <main id="content"></main>
+    </div>
+    <!-- data-azd-keep: příběh má vlastní barvy karet (tmavý vzhled rozšíření ho nepřebarví) -->
+    <div class="story-layer" id="storyLayer" hidden data-azd-keep>
+      <div class="story" id="story" role="dialog" aria-modal="true"></div>
+      <div class="story-side">
+        <button type="button" id="storyShare"></button>
+        <button type="button" class="alt" id="storyPoster"></button>
+        <button type="button" class="alt" id="storyLink"></button>
+        <button type="button" class="alt" id="storySave"></button>
+        <button type="button" class="alt" id="storyAmounts"></button>
+        <button type="button" class="alt" id="storyClose"></button>
+      </div>
+    </div>
+    <script src="../shared/core.js"></script>
+    <script src="../shared/extra.js"></script>
+    <script src="../shared/icons.js"></script>
+    <script src="../shared/dialog.js"></script>
+    <script src="../shared/store.js"></script>
+    <script src="../shared/year.js"></script>
+    <script src="story.js"></script>
+    <script src="story-cards.js"></script>
+    <script src="year-texts.js"></script>
+    <script src="year.js"></script>
+  </body>
+</html>

@@ -1,0 +1,260 @@
+/* Společný dialog rozšíření (src/shared/dialog.js – AlzaDialog): rozpočet seznamu, historie cen, faktury za rok, odkaz
+   na příběh roku a potvrzení smazání / importu. Načítá se na stránkách Alzy (manifest, před main.css – ten upravuje
+   jen dialog historie cen) i na stránkách rozšíření. Barvy jednoduché (bílá, šedá, modrá, červená) – tmavý vzhled
+   je přebarví podle vypočteného stylu (src/dark-alza.js) */
+
+.alza-price-tracker-history {
+  width: min(680px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 48px);
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+  background: #fff;
+  color: #222;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Potvrzení (AlzaDialog.confirm) – jen text a dvě tlačítka, užší */
+.alza-price-tracker-history.alza-price-tracker-confirm-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.alza-price-tracker-history::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.alza-price-tracker-history-body {
+  padding: 24px;
+}
+
+.alza-price-tracker-history-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.alza-price-tracker-history-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Nad obsahem: logo + „AllyZap · <název>“ */
+.alza-price-tracker-history-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #6e6e6e;
+}
+
+/* Logo = img/icon-48.png jako data URL (jako štítek lišt v css/main.css) – obrázek z rozšíření by na stránce Alzy
+   potřeboval web_accessible_resources */
+.alza-price-tracker-history-eyebrow::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #e8e8e8;
+  background: #fff url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAACXBIWXMAAAsSAAALEgHS3X78AAAFM0lEQVRoge2ZbUxbVRjHf22BUqAtCCwQ4HRuQHhZqMkShIyNF4lBY8QR1E+OJZoZ44xOvkw0YU1084NJ95Yt8XUvHzSAbsSp+7C5dc6EoZvUjKLrjNQMrOkw0LKxonD9UHpt6aBlbHRd9vvU57nn3P7/95x7znPvVUiSRCyjjLaAxRLzBuJmJwwGw3JgI1CzxFrCcRo44HA4BgOTCv89YDAYUoFtwKtLLGyh7AK2ORyOUZgxMCP+NGCMprIFYAVqHA7HqP8eOECA+JKSEtrb25kr1ul0bNmyZWmk3hwjPs3EGQyGGqAx8GhHRwdarRa3243ZbJZjAJPJREdHB8XFxeh0Okwm0xJrl2k0GAw1Kr1evxMoCjzicrnIy8ujra0Nr9eLy+WisrISk8mEy+XC6/UGxVEkTSGEiOmdLOb3gZg3gBBCMpvNUqxhNpslIYQU8yMQUkpEkxNnrRzsPAXA+scqaGqoCNvnrjEw5Bzh5bfel+Neq53crHTKHyqYt99dM4WstsGQ3Lm+S2H7LXoE3OMT/HL5CtoUDcX5uRG13763iyPHeyg3FvDko+X0XPiVYyd/DGlbXxW+NFuUgSHnCI3P78BzbQKADc21vLm5ed4+B7u+5cjxHsA3TXqtdgDWN1SwrryET7u/A6Dl6dqILsiiDHxxvEcWD3Co61RYA1+fPB+S++HYe+hSNAA8Xrd6QRoWZcBq+z0kt2nrPp55Yg05Wens+eQrPOMT1K81ok3RsPPDL/nr6mhQ+3JjgSz+VojYwMDlK/T22amvKmPI+TfbzJ/xm8OJUqlgetpXTomcTHr77Fh6+lEoFEgzD0v+aZLxgI4dW59jyDlC7092crLTaQsYseuTVhxXfWV6praFDG3L7THwzt4uDnX51ufte7sASEpU07a5mfqqMs712dGlaKivMuIen+DEWStvvHs46ByPVJWx7+0X/09sDP4P77+DDAzXMTU9BoDnxhlUylTSkhuZj4gM+MX7yUjT8s3hdnnomxrS5WO6FA1NDRVs39MVdH+EW1G8/zhk8X6uT1rDGohoH9AmB8/RtQ+XyuKnpkdxT1hwT1iC2hze9RpFK3PQJmvY0FwbtKv+MfI6A8N1DAzXcX3SGomEOYloBNpeaZanhDZZQ0tzrSzeJ+JnADK0G1iR+TEAxfm5dH/UFnIu59gunGO75XhguI7Vy0furIGmhgqK83PxjE9QlJ8rX33n2G5ZPMBVzyEyUlrQaaoBmBruR7rhRpVdikKj8+VmTZPZ8R0xAES0qQQyeb6Da52+FUWVXYJ20+eyidtJxLXQxYv9nL9wgUGHI6L2fvEAU3/auPH9BwtXFwERjYDFcoZLdrscV69bR2Hh/FXiUhHRCASK98Xhq8Sl4q4pp2+V+waizX0D0ebeMOB2u6OtY8H4NSsB+vv7oyrmVvBrVgLdNpsNj8czZ+PCgoJZcSEAacmNqJR6OZ+UUEay2lf3q7JLgvrEZZfOtAl+LkhKKAMgWW2UfwOolPo5nwU8Hg82mw2gW6XX651er3ejWq2mouLmb8KWLzegTlCzbFkmq1atYuXKFQDEq7JITWogXpWFTlPNg5n7UClTAUgwPgXxauJWVJK45gXiSxsA0CQUkZRgRJNQJPdRKhJRKhJJT3kWpSIRnaaavPQdIWb97N+/H4vFAvASkiQhhDgqhJA6Ozuj/c42LJ2dnZIQQhJCHJUkCb+BVCFEnxBCam1tlWw2W7R1hmCz2aTW1la/+D4hRKokSffIZ9ZAYvZDd6xyb+zEscx/sda6G2huhO8AAAAASUVORK5CYII=") center / 14px 14px no-repeat;
+}
+
+/* Zavřít – jen křížek: bez kroužku a šedého pozadí (při najetí jen tmavší ikona). Rámeček fokusu jen při ovládání
+   klávesnicí (:focus-visible), se zaoblenými rohy – ne kolem křížku po otevření dialogu nebo po kliknutí myší */
+.alza-price-tracker-history-close {
+  align-self: flex-start;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  appearance: none !important;
+  width: 36px !important;
+  height: 36px !important;
+  margin: -6px -6px 0 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #6e6e6e !important;
+  cursor: pointer;
+}
+
+.alza-price-tracker-history-close:hover {
+  background: transparent !important;
+  color: #222 !important;
+}
+
+.alza-price-tracker-history-close:focus:not(:focus-visible) {
+  outline: none !important;
+}
+
+.alza-price-tracker-history-close:focus-visible {
+  outline: 2px solid #0094e7 !important;
+  outline-offset: -2px !important;
+}
+
+.alza-price-tracker-history-close .alza-price-tracker-icon {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  color: inherit;
+}
+
+/* Obsah v rámečku – box jako Alzin „Doporučujeme přidat k nákupu“: světle modrý rámeček */
+.alza-price-tracker-history-target {
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  border: 1.5px solid var(--azx-line, #d9e4f9);
+  border-radius: 8px;
+  background: #fff;
+}
+
+/* Rámeček dialogu AlzaDialog.open – hned pod záhlavím */
+.alza-price-tracker-history-target.alza-price-tracker-dialog-section {
+  margin: 16px 0 0;
+}
+
+.alza-price-tracker-history-target-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.alza-price-tracker-history-target-label {
+  margin: 0 8px 0 0 !important;
+  font-weight: 700;
+  color: #222;
+}
+
+.alza-price-tracker-history-target-input {
+  width: 120px !important;
+  height: 36px !important;
+  margin: 0 !important;
+  padding: 4px 10px !important;
+  border: 1px solid #e0e0e0 !important;
+  border-radius: 4px !important;
+  background: #fff !important;
+  color: #222 !important;
+  font: inherit !important;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.alza-price-tracker-history-target-input:focus {
+  border-color: #0094e7 !important;
+  outline: none;
+}
+
+/* Pole přes celou šířku rámečku (odkaz ke sdílení) */
+.alza-price-tracker-history-target-input.alza-price-tracker-dialog-field {
+  box-sizing: border-box;
+  width: 100% !important;
+  text-align: left;
+}
+
+/* Tlačítka: hlavní modré jako Alzino „Hledat“; vedlejší (Zrušit, Zrušit rozpočet) stejně vysoký obdélník s šedým
+   rámečkem; nebezpečné (Smazat) červené */
+.alza-price-tracker-history-target-button {
+  height: 36px !important;
+  width: auto !important;
+  margin: 0 !important;
+  padding: 0 16px !important;
+  border: 1px solid transparent !important;
+  border-radius: 4px !important;
+  background: #0094e7 !important;
+  color: #fff !important;
+  font: inherit !important;
+  font-weight: 500 !important;
+  cursor: pointer;
+}
+
+.alza-price-tracker-history-target-button:hover {
+  background: #0083cd !important;
+}
+
+.alza-price-tracker-history-target-button:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.alza-price-tracker-history-target-button:focus-visible {
+  outline: 2px solid #0094e7 !important;
+  outline-offset: 2px !important;
+}
+
+.alza-price-tracker-history-target-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.alza-price-tracker-history-target-button--secondary {
+  border-color: #c9ced6 !important;
+  background: #fff !important;
+  color: #222 !important;
+}
+
+.alza-price-tracker-history-target-button--secondary:hover {
+  border-color: #9aa3b0 !important;
+  background: #f5f6f8 !important;
+}
+
+.alza-price-tracker-history-target-button--danger {
+  border-color: #d92d20 !important;
+  background: #d92d20 !important;
+  color: #fff !important;
+}
+
+.alza-price-tracker-history-target-button--danger:hover {
+  border-color: #b42318 !important;
+  background: #b42318 !important;
+}
+
+.alza-price-tracker-history-target-status {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #6e6e6e;
+}
+
+.alza-price-tracker-history-target-status--error {
+  color: #c62828;
+}
+
+/* Potvrzení: název položky tučně, vysvětlení, tlačítka vpravo dole */
+.alza-price-tracker-dialog-name {
+  margin: 0 0 4px;
+  font-weight: 700;
+  color: #222;
+  overflow-wrap: anywhere;
+}
+
+.alza-price-tracker-dialog-text {
+  margin: 0 0 6px;
+  color: #444;
+}
+
+.alza-price-tracker-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* Zaškrtávací volba v dialogu (faktury, odkaz na příběh roku) */
+.alza-price-tracker-dialog-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+/* Dialog s fokusem na sobě (historie cen bez cílové ceny) – bez rámečku, rámeček mají až prvky uvnitř */
+.alza-price-tracker-history:focus {
+  outline: none !important;
+}

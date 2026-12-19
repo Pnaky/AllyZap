@@ -65,7 +65,8 @@ const AlzaCore = {
   errorLogMaxEntries: 200, // Starší chyby se zahazují
   staleDataDays: 90, // Nehlídaný produkt bez kontroly i otevření déle než tohle se navrhne ke smazání
   staleBrowsedDays: 365, // …a produkt uložený při procházení (výpis, detail) – jeho historie má cenu i po delší době
-  cleanupSnoozeDays: 30, // „Připomenout později“ u návrhu čistky
+  // Návrh čistky se ukazuje, jen když je navržených víc, než kolik jich bylo při „Skrýt“ (hiddenCount)
+  isCleanupShown: (cleanup) => cleanup?.count > (cleanup?.hiddenCount ?? 0),
   vatCheckMaxAgeMs: 60 * 60 * 1000, // Ověření DPH z jiné stránky platí pro stránku bez znaku DPH (homepage) tak dlouho
   vatCheckRefreshMs: 10 * 60 * 1000, // Stejný výsledek ověření DPH se zapisuje nejvýš jednou za tuto dobu
   vatCompareMaxAgeDays: 7, // Pro porovnání cen s historií (stránka bez znaku DPH) jen nedávno uložené ceny
@@ -83,7 +84,7 @@ const AlzaCore = {
     watchState: "alzaWatchState", // Stav posledního běhu kontroly na pozadí (popup, číslo na ikoně)
     watchLog: "alzaWatchLog", // Log běhů kontroly
     errorLog: "alzaErrorLog", // Chyby ze všech částí rozšíření – pro diagnostiku (Nastavení → Obecné → Diagnostika)
-    cleanup: "alzaCleanup", // Návrh čistky pro modré číslo na ikoně a popup: { count, at, snoozedUntil }
+    cleanup: "alzaCleanup", // Návrh čistky pro modré číslo na ikoně a popup: { count, at, checkedAt, hiddenCount }
     // Produkty uložené při procházení (výpisy kategorií a vyhledávání, detail): { "<doména>_<id>": { url, domain, name, image, seenAt } }
     // – adresa a název pro přehled uložených dat, delší lhůta čistky
     browsed: "alzaBrowsed",
@@ -118,7 +119,9 @@ const AlzaCore = {
     // reklamovat, ret vráceno, rma reklamováno, biz firemní nákup, at čas načtení detailu, dv verze čtení; w = měsíce záruky
     // z detailu produktu – getDocumentWarranty; notified = připomínka konce záruky odeslána)
     owned: "alzaOwned",
-    ownedOrders: "alzaOwnedOrders", // Objednávky s koupeným zbožím: { "<doména>": { "<číslo>": [čas, částka] } } – přehled výdajů
+    // Objednávky s koupeným zbožím: { "<doména>": { "<číslo>": [čas, částka, místo doručení?] } } – přehled výdajů. Místo
+    // doručení (název z detailu objednávky; "" = Alza ho neuvádí, chybí = detail se zatím nečetl) pro přehled roku
+    ownedOrders: "alzaOwnedOrders",
     // Načítání archivu: { "<doména>": { at (poslední načtení), offset (kam došlo první načtení), done (archiv načten celý), total,
     // fails: { "<číslo objednávky>": počet nepovedených načtení detailu }, account: otisk účtu, kterému nákupy domény patří } }
     ownedSync: "alzaOwnedSync",
@@ -142,7 +145,31 @@ const AlzaCore = {
     // Spotřeba ze stránky produktu pro cenu provozu ve výpisech (televize, monitory – dlaždice ji nemá):
     // { "<doména>_<id>": { kwh, per, at } | { none: true, at } } – plní detail produktu a „Spočítat provoz“ (category.js)
     energy: "alzaEnergy",
+    // Ručně zadaná kapacita nebo spotřeba pro cenu za jednotku (štítek ve výpisu, karta detailu – unit-editor.js):
+    // { "<doména>_<id>": { amount, unit: "mAh" | "Ah" | "Wh" | "TB" | "GB" | "kWh", voltage?, url, domain, name, at } }
+    // – AlzaCore.getUnitOverrideValue; kWh = spotřeba za rok
+    unitOverrides: "alzaUnitOverrides",
+    // Deník nákupů pro AllyZap Extra (Rok s AllyZap, měsíční souhrn) – jen v prohlížeči, po účtech Alzy (otisk účtu
+    // z purchasesSync, "" = neznámý). AlzaStore.ops.recordJournal; vypíná volba journal:
+    // { v: 1, opened: { "<účet>|<doména>_<id>": čas prvního otevření detailu }, carts: [[čas, účet, doména, [id…]]],
+    //   notes: [[čas, účet, druh, "<doména>_<id>", cena před, cena po]] (druh drop | target | purchase – co kontrola
+    //   na pozadí ohlásila), clicks: [[čas, "<doména>_<id>"]] (klik na notifikaci) }
+    journal: "alzaJournal",
+    // Stav AllyZap Extra: { monthShown: "RRRR-MM" (měsíční souhrn už ukázaný), monthCard: "RRRR-MM" | null (karta
+    // souhrnu v popupu do zavření), installedAt (čas nové instalace – upoutávka až po extraTeaser.graceDays),
+    // teaserUntil (upoutávka skrytá „Teď ne“ do tohoto času) }
+    extraState: "alzaExtraState",
+    // Rozpočty nákupních seznamů (AllyZap Extra – lišta seznamu): { "<doména>_<číslo seznamu>": { amount, at } }
+    listBudgets: "alzaListBudgets",
+    // Návštěvy Alzy přes odkaz jiného partnera (?IDP= s cizím číslem – AlzaExtra.recordPartnerVisit): { "<doména>": čas }
+    // – partnerský kód AllyZap se pak na doméně po AlzaExtra.affiliate.respectHours nepřidá. Číslo partnera se neukládá
+    partnerVisits: "alzaPartnerVisits",
   },
+
+  // Deník nákupů: jak dlouho a kolik záznamů (AlzaStore.ops.recordJournal)
+  journalKeepDays: 400,
+  journalLimits: { opened: 6000, carts: 500, notes: 2000, clicks: 2000 },
+  journalCartMergeMs: 30 * 60 * 1000, // Stejný košík znovu do této doby = jen nový čas, ne nový záznam
 
   // Klíče po produktech: "<prefix><doména>_<číslo produktu>" (getProductKey). Historie: [{ t, s, p, a, n? }],
   // záznam ceny: { <typ>: cena, …metaKeys } – poslední načtené ceny, min/max, šipka změny (mergePriceRecord).
@@ -161,7 +188,7 @@ const AlzaCore = {
     checkSchedule: "1h", // Jak často kontrolovat na pozadí: 1h / 3h / 6h / 12h / daily (jednou denně v checkTime)
     checkTime: "08:00",
     categoryUnitPrice: true, // Skutečná cena za jednotku a řazení podle ní ve výpisech kategorií (category.js)
-    categoryDiscountFilter: true, // Filtr „Sleva aspoň X %“ / „Jen s kupónem“ v liště výpisů kategorií (category.js)
+    categoryDiscountFilter: true, // Filtr „Sleva aspoň X %“ / „Typ ceny“ v liště výpisů kategorií a % u Super ceny (category.js)
     // Cena provozu lednic, praček a sušiček ve výpisech (category.js): spotřeba z popisku × cena elektřiny × roky
     energyCost: true,
     energyPriceCZK: 6, // Cena elektřiny za kWh včetně distribuce – orientační výchozí hodnoty, uživatel zadá svou
@@ -180,6 +207,14 @@ const AlzaCore = {
     saveBrowsing: true, // Ukládat ceny produktů viděných při procházení – výpisy (browsing.js) i detail
     uiLanguage: "auto", // Jazyk popupu a nápovědy: auto = podle prohlížeče, jinak cs / sk / hu / en
     primaryDomain: "auto", // Hlavní Alza (průvodce – ověření přihlášení a DPH, odkazy): auto = podle jazyka, jinak alza_cz / alza_sk / alza_hu
+    // AllyZap Extra (src/shared/extra.js): partnerské odkazy Alzy u kliků v popupu a notifikacích – zapíná jen uživatel
+    extraEnabled: false,
+    extraTheme: "navy", // Motiv rozšíření (AlzaExtra.themes) – jen s Extra
+    extraIcon: "default", // Ikona na liště (AlzaExtra.icons) – jen s Extra
+    darkAlza: "off", // Tmavá Alza (css/dark-alza.css) – jen s Extra: off | on | auto (podle vzhledu rozšíření; AlzaExtra.darkAlzaMode)
+    uiTheme: "system", // Vzhled stránek rozšíření: system | light | dark (src/shared/ui-theme.js) – zdarma pro všechny
+    monthlySummary: true, // Měsíční souhrn 1. den v měsíci – jen s Extra
+    journal: true, // Deník nákupů (storageKeys.journal) – podklad pro Rok s AllyZap a měsíční souhrn; jen v prohlížeči
   },
 
   // Novinky pro uživatele po vydáních, nejnovější první. version = verze vydání v obchodech (při vydání přepsat na
@@ -187,7 +222,8 @@ const AlzaCore = {
   // otevře jen u vydání s novou volbou; jinak jen značka Novinky v popupu. Odrážky jsou v RELEASE_NEWS
   // (src/welcome/welcome-texts.js); úplnost hlídá tests/welcome.test.js
   releases: [
-    { version: "2026.12.3", settings: [] }, // verze = den vydání – při buildu v jiný den přepsat (i v RELEASE_NEWS)
+    { version: "2026.12.20", settings: ["journal"] }, // verze = den vydání – při buildu v jiný den přepsat (i v RELEASE_NEWS)
+    { version: "2026.12.3", settings: [] },
     { version: "2026.11.16", settings: ["remindVouchers"] },
     { version: "2026.11.12", settings: ["ownedItems", "remindWarranty", "energyCost"] },
   ],
@@ -212,7 +248,7 @@ const AlzaCore = {
   // Klíče záznamu ceny, které nejsou cenou
   // packCount = počet kusů v balení z detailu produktu (cena za kus v seznamu)
   // quantityTiers = množstevní slevy [[od, do, cena za kus], …] z detailu produktu (součet v seznamu)
-  metaKeys: ["lastUpdated", "listId", "minPrice", "maxPrice", "maxLowestPrice", "oldLowestPrice", "newLowestPrice", "noPrice", "url", "packCount", "quantityTiers", "conditions", "warranty"],
+  metaKeys: ["lastUpdated", "listId", "minPrice", "maxPrice", "maxLowestPrice", "oldLowestPrice", "newLowestPrice", "noPrice", "url", "packCount", "quantityTiers", "conditions", "warranty", "vatRate"],
   laterRefundTypes: ["cashback", "scrappage"], // Peníze se vrací až po nákupu (cashback výrobce, výkup) – nejsou „k zaplacení“
   ignoredPriceTypes: ["neo"], // NEO pronájmy a další nežádoucí typy cen
   minPlausibleRatio: 0.5, // Do historického minima jen cena aspoň v této výši nejbližší vyšší ceny (getPlausibleLowest)
@@ -226,6 +262,10 @@ const AlzaCore = {
     // cs-CZ záměrně: hu-HU nepíše u čtyřmístných čísel oddělovač tisíců ("1299 Ft" místo "1 299 Ft")
     alza_hu: { origin: "https://www.alza.hu", lang: "hu", currency: "Ft", locale: "cs-CZ", vatRate: 27 },
   },
+
+  // Sazby DPH domény (základní první) – sazba produktu se z poměru cen s DPH a bez DPH přichytí na nejbližší
+  // (getDocumentVatRate). 0 = zboží bez DPH (na alza.cz knihy – stránka pak vedlejší cenu „bez DPH“ nemá)
+  vatRates: { alza_cz: [21, 12, 0], alza_sk: [23, 19, 5], alza_hu: [27, 18, 5] },
 
   // Srovnávače cen pro odkazy na detailu produktu ({q} = název produktu) – odkaz do nové záložky.
   // Ikona = favicona načítaná živě z webu srovnávače (loga se do rozšíření nebalí); když se nenačte, ukáže se název
@@ -299,6 +339,9 @@ const AlzaCore = {
       notifyCashbackOpenNoDate: "Cashback až {0}: nezapomeňte nákup zaregistrovat u výrobce – lhůtu najdete v podmínkách akce (po kliknutí).",
       notifyCashbackSoon: "Registrace cashbacku až {0} končí {1} – máte nákup zaregistrovaný?",
       notifyWarrantyEnding: "Záruka končí kolem {0} (koupeno {1}). Vyzkoušejte, jestli vše funguje, dokud jde zboží reklamovat.",
+      notifyMonthTitle: "{0} s AllyZap: ušetřeno {1}",
+      notifyMonthTitleNone: "{0} s AllyZap",
+      notifyMonthText: "Objednávek: {0} · ohlášených zlevnění: {1}. Souhrn najdete v okně rozšíření.",
       notifyVoucherTitle: "Poukaz {0} ({1})",
       notifyVoucherSoon: "Platí do {0} – zbývá {1}. Kliknutím otevřete košík, poukaz v něm nabídneme k vložení.",
       notifyVoucherLast: "Platí jen do {0}! Kliknutím otevřete košík, poukaz v něm nabídneme k vložení.",
@@ -321,12 +364,14 @@ const AlzaCore = {
       errorNotLoggedIn: "nejste na Alze přihlášeni",
       errorBadOrder: "neplatná objednávka",
       errorArchive: "archiv objednávek má neznámý tvar",
+      errorOrderDetail: "detail objednávky má neznámý tvar",
       errorTimeout: "vypršel čas",
       notifyProblemNotLogged: "Nejste přihlášeni na Alze – ceny se neukládají, kontrola přerušena",
       notifyProblemLoginUnknown: "Nepodařilo se ověřit přihlášení – Alza možná změnila web, kontrola přerušena",
       notifyProblemWithoutVat: "Zobrazujete ceny bez DPH – ceny se neukládají. Vypněte „Zobrazovat ceny bez DPH“",
       notifyProblemVatUnknown: "Nepodařilo se ověřit, že ceny jsou s DPH – Alza možná změnila web, ceny se neukládají",
-      badgeCleanup: "{0} – navrženo ke smazání: {1} starých produktů",
+      grossPriceFailed: "Alza ukazuje ceny bez DPH a ceny s DPH se nepodařilo zjistit – ceny se neukládají",
+      badgeCleanup: "{0} – staré produkty navržené ke smazání: {1}",
     },
     sk: {
       onOrder: "Na objednávku",
@@ -359,6 +404,9 @@ const AlzaCore = {
       notifyCashbackOpenNoDate: "Cashback až {0}: nezabudnite nákup zaregistrovať u výrobcu – lehotu nájdete v podmienkach akcie (po kliknutí).",
       notifyCashbackSoon: "Registrácia cashbacku až {0} končí {1} – máte nákup zaregistrovaný?",
       notifyWarrantyEnding: "Záruka končí okolo {0} (kúpené {1}). Vyskúšajte, či všetko funguje, kým sa dá tovar reklamovať.",
+      notifyMonthTitle: "{0} s AllyZap: ušetrené {1}",
+      notifyMonthTitleNone: "{0} s AllyZap",
+      notifyMonthText: "Objednávok: {0} · ohlásených zlacnení: {1}. Súhrn nájdete v okne rozšírenia.",
       notifyVoucherTitle: "Poukaz {0} ({1})",
       notifyVoucherSoon: "Platí do {0} – zostáva {1}. Kliknutím otvoríte košík, poukaz v ňom ponúkneme na vloženie.",
       notifyVoucherLast: "Platí už len do {0}! Kliknutím otvoríte košík, poukaz v ňom ponúkneme na vloženie.",
@@ -380,12 +428,14 @@ const AlzaCore = {
       errorNotLoggedIn: "nie ste na Alze prihlásení",
       errorBadOrder: "neplatná objednávka",
       errorArchive: "archív objednávok má neznámy tvar",
+      errorOrderDetail: "detail objednávky má neznámy tvar",
       errorTimeout: "vypršal čas",
       notifyProblemNotLogged: "Nie ste prihlásený na Alze – ceny sa neukladajú, kontrola prerušená",
       notifyProblemLoginUnknown: "Nepodarilo sa overiť prihlásenie – Alza možno zmenila web, kontrola prerušená",
       notifyProblemWithoutVat: "Zobrazujete ceny bez DPH – ceny sa neukladajú. Vypnite „Zobrazovať ceny bez DPH“",
       notifyProblemVatUnknown: "Nepodarilo sa overiť, že ceny sú s DPH – Alza možno zmenila web, ceny sa neukladajú",
-      badgeCleanup: "{0} – navrhnuté na zmazanie: {1} starých produktov",
+      grossPriceFailed: "Alza ukazuje ceny bez DPH a ceny s DPH sa nepodarilo zistiť – ceny sa neukladajú",
+      badgeCleanup: "{0} – staré produkty navrhnuté na zmazanie: {1}",
     },
     hu: {
       onOrder: "Rendelésre",
@@ -418,6 +468,9 @@ const AlzaCore = {
       notifyCashbackOpenNoDate: "Akár {0} cashback: ne felejtse el regisztrálni a vásárlást a gyártónál – a határidő az akció feltételeiben van (kattintásra).",
       notifyCashbackSoon: "Akár {0} cashback: a regisztráció határideje {1} – regisztrálta már a vásárlást?",
       notifyWarrantyEnding: "A jótállás {0} körül lejár (vásárlás: {1}). Próbálja ki, hogy minden működik-e, amíg még reklamálható.",
+      notifyMonthTitle: "{0} az AllyZappal: {1} megtakarítás",
+      notifyMonthTitleNone: "{0} az AllyZappal",
+      notifyMonthText: "Rendelések: {0} · jelzett árcsökkenések: {1}. Az összefoglaló a bővítmény ablakában.",
       notifyVoucherTitle: "Kupon: {0} ({1})",
       notifyVoucherSoon: "{0}-ig érvényes – még {1}. Kattintson a kosár megnyitásához, ott felajánljuk a beváltását.",
       notifyVoucherLast: "Csak {0}-ig érvényes! Kattintson a kosár megnyitásához, ott felajánljuk a beváltását.",
@@ -439,11 +492,13 @@ const AlzaCore = {
       errorNotLoggedIn: "nincs bejelentkezve az Alzára",
       errorBadOrder: "érvénytelen rendelés",
       errorArchive: "a rendelések archívuma ismeretlen formátumú",
+      errorOrderDetail: "a rendelés részletei ismeretlen formátumúak",
       errorTimeout: "időtúllépés",
       notifyProblemNotLogged: "Nincs bejelentkezve az Alzán – az árak nem kerülnek mentésre, ellenőrzés megszakítva",
       notifyProblemLoginUnknown: "A bejelentkezés nem ellenőrizhető – az Alza talán megváltoztatta az oldalt, ellenőrzés megszakítva",
       notifyProblemWithoutVat: "Az árak ÁFA nélkül jelennek meg – az árak nem kerülnek mentésre",
       notifyProblemVatUnknown: "Nem ellenőrizhető, hogy az árak ÁFÁ-val értendők – az árak nem kerülnek mentésre",
+      grossPriceFailed: "Az Alza ÁFA nélküli árakat mutat, a bruttó árakat nem sikerült lekérni – az árak nem kerülnek mentésre",
       badgeCleanup: "{0} – törlésre javasolt régi termékek: {1}",
     },
     en: {
@@ -477,6 +532,9 @@ const AlzaCore = {
       notifyCashbackOpenNoDate: "Cashback up to {0}: don't forget to register your purchase with the manufacturer – the deadline is in the promotion terms (click).",
       notifyCashbackSoon: "Cashback up to {0}: registration ends {1} – have you registered your purchase?",
       notifyWarrantyEnding: "The warranty ends around {0} (bought {1}). Check that everything works while you can still make a claim.",
+      notifyMonthTitle: "{0} with AllyZap: {1} saved",
+      notifyMonthTitleNone: "{0} with AllyZap",
+      notifyMonthText: "Orders: {0} · reported price drops: {1}. See the summary in the extension window.",
       notifyVoucherTitle: "Voucher {0} ({1})",
       notifyVoucherSoon: "Valid until {0} – {1} left. Click to open the cart, we will offer to apply it there.",
       notifyVoucherLast: "Valid only until {0}! Click to open the cart, we will offer to apply it there.",
@@ -498,12 +556,14 @@ const AlzaCore = {
       errorNotLoggedIn: "you are not signed in to Alza",
       errorBadOrder: "invalid order",
       errorArchive: "the order archive has an unknown format",
+      errorOrderDetail: "the order detail has an unknown format",
       errorTimeout: "timed out",
       notifyProblemNotLogged: "You are not logged in to Alza – prices are not saved, check stopped",
       notifyProblemLoginUnknown: "Could not verify that you are logged in – Alza may have changed its website, check stopped",
       notifyProblemWithoutVat: "You are showing prices without VAT – prices are not saved. Turn off showing prices without VAT",
       notifyProblemVatUnknown: "Could not verify that prices include VAT – Alza may have changed its website, prices are not saved",
-      badgeCleanup: "{0} – suggested for deletion: {1} old products",
+      grossPriceFailed: "Alza shows prices without VAT and prices with VAT could not be found – prices are not saved",
+      badgeCleanup: "{0} – old products suggested for deletion: {1}",
     },
   },
 
@@ -522,6 +582,7 @@ const AlzaCore = {
     nepřihlášen: "errorNotLoggedIn",
     "neplatná objednávka": "errorBadOrder",
     "archiv objednávek má neznámý tvar": "errorArchive",
+    "detail objednávky má neznámý tvar": "errorOrderDetail",
     timeout: "errorTimeout",
   },
 
@@ -553,6 +614,67 @@ const AlzaCore = {
     } catch {
       return false;
     }
+  },
+
+  // Sledovací a partnerské parametry adres (kampaně, reklamy, kód partnera) – v uložených datech nemají co dělat
+  // (export, záloha) a s partnerským odkazem by se mísily. Ostatní parametry (dq = varianta produktu) zůstávají
+  trackingParam: /^(utm_.*|idp|gclid|gbraid|wbraid|fbclid|msclkid|dclid|yclid|ttclid|twclid|li_fat_id|mc_cid|mc_eid|_ga|_gl)$/i,
+
+  // Adresa Alzy bez sledovacích parametrů; u produktu i bez kotvy (#hodnoceni). Jiné adresy beze změny
+  cleanUrl(url) {
+    // Nejdřív levné kontroly – volá se na každý text v datech zápisu (cleanStoredUrls), new URL jen u adres Alzy
+    if (typeof url !== "string" || !url.startsWith("https://") || !/[?#]/.test(url) || !this.isAlzaUrl(url)) return url;
+    try {
+      const parsed = new URL(url);
+      [...parsed.searchParams.keys()].filter((name) => this.trackingParam.test(name)).forEach((name) => parsed.searchParams.delete(name));
+      if (this.getProductId(parsed.pathname + parsed.search)) parsed.hash = "";
+      return parsed.href;
+    } catch {
+      return url;
+    }
+  },
+
+  // Všechny adresy Alzy v uložených datech (hodnoty i klíče – hlídaný seznam má produkty pod adresou) bez
+  // sledovacích parametrů. Dvě adresy téhož produktu → zůstane první. Vrací { value, changed }; beze změny původní
+  // objekt. Jen obyčejné objekty a pole (data z úložiště, zprávy).
+  // Běží na každý zápis přes AlzaStore: kopíruje jen větve se změnou (nezměněné části jsou původní objekty) a do
+  // historie cen ({ t, s, p, a } – adresy v ní nejsou) nesestupuje, dlouhá historie by se jinak procházela celá
+  cleanStoredUrls(value) {
+    const isHistoryEntry = (entry) => this.isPlainObject(entry) && typeof entry.t === "number" && typeof entry.s === "number" && Object.hasOwn(entry, "p");
+    // Vlastnost i s klíčem „__proto__“ z dat (přiřazení by změnilo prototyp kopie)
+    const put = (target, key, child) => Object.defineProperty(target, key, { value: child, enumerable: true, writable: true, configurable: true });
+    const walk = (node) => {
+      if (typeof node === "string") return this.cleanUrl(node);
+      if (Array.isArray(node)) {
+        if (node.length > 0 && isHistoryEntry(node[0]) && isHistoryEntry(node[node.length - 1])) return node;
+        let out = null;
+        node.forEach((child, index) => {
+          const clean = walk(child);
+          if (clean === child) return;
+          out ??= node.slice();
+          out[index] = clean;
+        });
+        return out || node;
+      }
+      // Obyčejný objekt i z jiného kontextu (zpráva, vm v testech) – Map, Set, Date apod. beze změny
+      if (!node || typeof node !== "object" || Object.prototype.toString.call(node) !== "[object Object]") return node;
+      const entries = Object.entries(node);
+      let out = null;
+      entries.forEach(([key, child], index) => {
+        const cleanKey = this.cleanUrl(key);
+        const clean = walk(child);
+        if (!out && cleanKey === key && clean === child) return;
+        if (!out) {
+          out = {};
+          entries.slice(0, index).forEach(([earlierKey, earlier]) => put(out, earlierKey, earlier));
+        }
+        // Dvě adresy téhož produktu → zůstane první
+        if (!Object.hasOwn(out, cleanKey)) put(out, cleanKey, clean);
+      });
+      return out || node;
+    };
+    const result = walk(value);
+    return { value: result, changed: result !== value };
   },
 
   // HTML stránky Alzy bez inline handlerů (onclick=…) – DOMParser v Chromu dědí CSP rozšíření a každý handler
@@ -736,10 +858,11 @@ const AlzaCore = {
     return url.href;
   },
 
+  // Klíč domény ("alza_cz"…) z hostname stránky nebo adresy – přesná shoda s doménou z domains (www.alza.cz,
+  // i bez www). Jiný host (cizí web, www.alza.sk.evil.com) = null, ne alza_cz
   getDomainKey(hostname) {
-    if (hostname.includes("alza.sk")) return "alza_sk";
-    if (hostname.includes("alza.hu")) return "alza_hu";
-    return "alza_cz";
+    const host = String(hostname ?? "").toLowerCase().replace(/^www\./, "");
+    return Object.keys(this.domains).find((domainKey) => this.domains[domainKey].origin.replace(/^https:\/\/(www\.)?/, "") === host) || null;
   },
 
   // Číslo produktu z URL – stejný produkt má v seznamu i na detailu jinak zapsanou adresu (parametry, slug)
@@ -804,6 +927,75 @@ const AlzaCore = {
   productNameMaxLength: 300,
   clipProductName(name) {
     return String(name || "").replace(/\s+/g, " ").trim().slice(0, this.productNameMaxLength).trim();
+  },
+
+  // Popisek dlaždice nebo produktu pro vzory (spotřeba, počet kusů) – skutečné popisky Alzy mají pár set znaků; delší
+  // text stránky (podstrčený skriptem) se dál nečte, regulární výrazy by se na něm zdržely
+  parseTextMaxLength: 2000,
+
+  // Produkt ze stránky Alzy před zápisem do úložiště (hlídání, cílová cena, poznámka, procházení): { url, name, image }
+  // → { url, name, image }. url jen adresa Alzy (jinak null – nezapisovat), název zkrácený (clipProductName), obrázek
+  // i zapsaný relativně nebo bez protokolu (src="//image.alza.cz/…") doplněný podle baseUrl (adresa stránky) a jen
+  // z CDN Alzy, jinak null. Text a atributy stránky jsou nedůvěryhodné – skript na ní je může podstrčit
+  sanitizeProductRef({ url = null, name = null, image = null } = {}, baseUrl = undefined) {
+    let imageUrl = null;
+    if (typeof image === "string" && image) {
+      try {
+        const resolved = new URL(image, baseUrl).href;
+        if (this.isAlzaImageUrl(resolved)) imageUrl = resolved;
+      } catch {
+        // Nečitelná adresa obrázku – bez obrázku
+      }
+    }
+    return { url: typeof url === "string" && this.isAlzaUrl(url) ? url : null, name: this.clipProductName(name), image: imageUrl };
+  },
+
+  // Záznam samostatného hlídání produktu (storageKeys.watchProducts) – stejný z karty produktu, ze zvonečku v seznamu
+  // i z dlaždice výpisu. product = { url, name, image } ze stránky (sanitizeProductRef); null = adresa není Alzy
+  createWatchEntry(product, domainKey, baseUrl = undefined, now = Date.now()) {
+    const { url, name, image } = this.sanitizeProductRef(product, baseUrl);
+    return url ? { url, domain: domainKey, name, image, since: now } : null;
+  },
+
+  // Odkaz na produkt v dlaždici nebo řádku stránky (atribut href, i relativní) → { url, key }, nebo null (nečitelná
+  // adresa, mimo Alzu, bez čísla produktu). Adresa bez parametrů a kotvy, jen s ?dq= (skupina variant má číslo produktu
+  // jen v něm: „…-100w?dq=63364“). Klíč produktu podle domény stránky (origin). Jediné new URL – výpisy to volají pro
+  // tisíce dlaždic
+  getTileProductUrl(href, origin) {
+    if (typeof href !== "string" || !href || typeof origin !== "string") return null;
+    let url;
+    try {
+      url = new URL(href, origin);
+    } catch {
+      return null;
+    }
+    const variant = url.searchParams.get("dq");
+    url.search = variant ? `?dq=${variant}` : "";
+    url.hash = "";
+    // Jako isAlzaUrl, bez dalšího rozboru adresy
+    const alza = url.protocol === "https:" && Object.values(this.domains).some((domain) => domain.origin === url.origin);
+    if (!alza || !this.getProductId(url.pathname + url.search)) return null;
+    // Doména stránky přímo podle originu („https://www.alza.cz“) – getDomainKey bere jen název hostitele a další
+    // new URL na dlaždici by výpis zdržoval
+    const domainKey = Object.keys(this.domains).find((key) => this.domains[key].origin === origin) || null;
+    return domainKey ? { url: url.href, key: this.getProductKey(domainKey, url.href) } : null;
+  },
+
+  // Tlačítko rozšíření na stránce Alzy, které zapisuje nebo ukazuje data: jen skutečný klik uživatele (event.isTrusted).
+  // Klik vyvolaný skriptem stránky (element.click(), dispatchEvent) se ignoruje; Enter / mezerník na <button> vyvolá
+  // skutečný klik, ovládání klávesnicí tedy funguje dál. Vrací prvek
+  onTrustedClick(element, handler) {
+    element.addEventListener("click", (event) => {
+      if (!event?.isTrusted) return;
+      handler(event);
+    });
+    return element;
+  },
+
+  // fetch se stránkou Alzy jako původcem: Firefox content.fetch (požadavek jako stránka – původ, cookies), jinde
+  // obyčejný fetch (Chrome ho z content scriptu posílá s původem stránky sám)
+  getPageFetch() {
+    return typeof globalThis.content?.fetch === "function" ? globalThis.content.fetch.bind(globalThis.content) : fetch;
   },
 
   // Řádky bubliny „Hlídáte“ z getWatchReasons: „samostatně (od 12. 11.)“, „v seznamu Elektro“, „po nákupu – do …“.
@@ -906,6 +1098,14 @@ const AlzaCore = {
     return { sk: "alza_sk", hu: "alza_hu" }[this.getUiLanguage(settings)] || "alza_cz";
   },
 
+  // Web rozšíření, zdrojový kód a autor – odkazy v nastavení (boční panel) a v patičce nápovědy
+  links: { website: "https://allyzap.cz/", repo: "https://github.com/Pnaky/AllyZap", author: "https://www.janpnakovic.cz" },
+
+  // Web allyzap.cz v jazyce rozšíření (čeština bez prefixu, ostatní /sk/ /hu/ /en/)
+  getWebsiteUrl(language = this.getUiLanguage()) {
+    return this.links.website + ({ sk: "sk/", hu: "hu/", en: "en/" }[language] || "");
+  },
+
   // Nápověda v daném jazyce (sk, hu a en jsou strojové překlady české)
   getHelpUrl(language = this.getUiLanguage()) {
     const file = { cs: "help.html", sk: "help-sk.html", hu: "help-hu.html" }[language] || "help-en.html";
@@ -942,6 +1142,11 @@ const AlzaCore = {
     const days = Number(settings?.purchaseReturnDays);
     const { min, max } = this.purchaseReturnRange;
     return Number.isInteger(days) && days >= min && days <= max ? days : this.purchaseReturnDays;
+  },
+
+  // Objekt s vlastnostmi (data z úložiště, zálohy, zprávy) – ne null ani pole. Jedna kontrola pro všechny části
+  isPlainObject(value) {
+    return Boolean(value) && typeof value === "object" && !Array.isArray(value);
   },
 
   // Kontrola na pozadí: perioda v minutách, daily = jednou denně ve zvolený čas (bez periody)
@@ -982,7 +1187,10 @@ const AlzaCore = {
     return from < to ? now >= from && now < to : now >= from || now < to;
   },
 
-  formatPrice(price, domainKey) {
+  // vatRate = zobrazit bez DPH (cena se uloženou sazbou produktu vydělí – volba „Zobrazovat ceny bez DPH“ v účtu
+  // Alzy); bez ní cena, jak je
+  formatPrice(price, domainKey, vatRate = null) {
+    price = this.toNetPrice(price, vatRate);
     const { currency, locale } = this.domains[domainKey] || this.domains.alza_cz;
     // Kč a Ft bez desetinných míst, € se dvěma
     const digits = currency === "€" ? 2 : 0;
@@ -1051,12 +1259,29 @@ const AlzaCore = {
       }
     };
 
-    const isOwn = (text) => typeof text === "string" && text.includes(chrome.runtime.getURL(""));
+    // Adresa rozšíření jednou při instalaci – po aktualizaci rozšíření v otevřené stránce chrome.runtime.getURL
+    // hází „Extension context invalidated“ a posluchač chyb by sám vyhodil chybu
+    let ownPrefix = null;
+    try {
+      ownPrefix = chrome.runtime.getURL("") || null;
+    } catch {
+      return;
+    }
+    if (!ownPrefix) return;
+    const isOwn = (text) => typeof text === "string" && text.includes(ownPrefix);
     globalThis.addEventListener?.("error", (event) => {
-      if (isOwn(event.filename) || isOwn(event.error?.stack)) this.recordError([event.error || event.message]);
+      try {
+        if (isOwn(event.filename) || isOwn(event.error?.stack)) this.recordError([event.error || event.message]);
+      } catch {
+        // Log nesmí vyhodit chybu z posluchače chyb
+      }
     });
     globalThis.addEventListener?.("unhandledrejection", (event) => {
-      if (isOwn(event.reason?.stack)) this.recordError(["Unhandled rejection:", event.reason]);
+      try {
+        if (isOwn(event.reason?.stack)) this.recordError(["Unhandled rejection:", event.reason]);
+      } catch {
+        // Viz výše
+      }
     });
   },
 
@@ -1103,7 +1328,8 @@ const AlzaCore = {
   },
 
   // Cena za kus na setiny jako u Alzy ("3,32 Kč")
-  formatUnitPrice(price, domainKey) {
+  formatUnitPrice(price, domainKey, vatRate = null) {
+    price = this.toNetPrice(price, vatRate);
     const { currency, locale } = this.domains[domainKey] || this.domains.alza_cz;
     return `${price.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
   },
@@ -1116,21 +1342,21 @@ const AlzaCore = {
   },
 
   // Cena ve tvaru cílové ceny: u cíle za kus "2,50 Kč/ks (900 Kč)", jinak "900 Kč"
-  formatTargetValue(value, target, domainKey, lang) {
-    const total = this.formatPrice(value, domainKey);
+  formatTargetValue(value, target, domainKey, lang, vatRate = null) {
+    const total = this.formatPrice(value, domainKey, vatRate);
     const packCount = this.getTargetPackCount(target);
     if (!packCount) return total;
-    return `${this.formatUnitPrice(value / packCount, domainKey)}/${this.translate(lang, "pieceUnit")} (${total})`;
+    return `${this.formatUnitPrice(value / packCount, domainKey, vatRate)}/${this.translate(lang, "pieceUnit")} (${total})`;
   },
 
-  // Převod libovolné hodnoty na číslo (umí i "9 549 Kč", "-5"): parsePrice + znaménko na začátku; NaN = není číslo
+  // Převod libovolné hodnoty na číslo (umí i "9 549 Kč", "-5"): readNumber se znaménkem; NaN = není číslo.
+  // Hodnota <input type="number"> (targets.js) je vždy zápis čísla JS – desetinná tečka, i „1e3“ – ten platí, jak je
   toNumber(val) {
     if (typeof val === "number") return Number.isFinite(val) ? val : NaN;
     if (val == null) return NaN;
     const text = String(val);
-    const n = this.parsePrice(text);
-    if (!Number.isFinite(n)) return NaN;
-    return /^\s*[-−]/.test(text) ? -n : n;
+    const n = /^\s*[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?\s*$/i.test(text) ? Number(text) : this.readNumber(text, { signed: true });
+    return Number.isFinite(n) ? n : NaN;
   },
 
   // Produkty navržené ke smazání ze snímku celého storage: nehlídané (seznam, detail, cílová cena) a déle
@@ -1306,6 +1532,7 @@ const AlzaCore = {
     if (key === "conditions") return this.sanitizeConditions(value);
     if (key === "quantityTiers") return this.getQuantityTiers({ quantityTiers: value });
     if (key === "packCount") return Number.isInteger(value) && value > 0 ? value : undefined;
+    if (key === "vatRate") return Number.isInteger(value) && value >= 0 && value <= 30 ? value : undefined;
     if (key === "warranty") return Number.isInteger(value.m) && value.m > 0 && value.m <= 240 ? { m: value.m, b: Boolean(value.b) } : undefined;
     return value;
   },
@@ -1357,23 +1584,28 @@ const AlzaCore = {
   },
 
   // Text poklesu ceny: "Benefit: 2 253 Kč → 2 250 Kč (-3 Kč, -0,1 %)"
-  formatPriceDrop(lang, label, previous, price, domainKey) {
-    const format = (value) => this.formatPrice(value, domainKey);
+  // vatRate = zobrazit bez DPH (getNetDisplayRate); procenta se nemění
+  formatPriceDrop(lang, label, previous, price, domainKey, vatRate = null) {
+    const format = (value) => this.formatPrice(value, domainKey, vatRate);
     const percent = this.formatPercent(((previous - price) / previous) * 100, domainKey);
-    return this.translate(lang, "notifyPriceDrop", label, format(previous), format(price), format(previous - price), percent);
+    return this.translate(lang, "notifyPriceDrop", label, format(previous), format(price), this.formatPriceDifference(previous, price, domainKey, vatRate), percent);
   },
 
   // Zdražení – jen do přehledu změn v popupu a logu (neoznamuje se)
-  formatPriceRise(lang, label, previous, price, domainKey) {
-    const format = (value) => this.formatPrice(value, domainKey);
+  formatPriceRise(lang, label, previous, price, domainKey, vatRate = null) {
+    const format = (value) => this.formatPrice(value, domainKey, vatRate);
     const percent = this.formatPercent(((price - previous) / previous) * 100, domainKey);
-    return this.translate(lang, "notifyPriceRise", label, format(previous), format(price), format(price - previous), percent);
+    return this.translate(lang, "notifyPriceRise", label, format(previous), format(price), this.formatPriceDifference(price, previous, domainKey, vatRate), percent);
   },
+
+  changeTextMaxLength: 200, // Starý text poklesu (štítek ceny a dvě ceny) delší nebyl – delší se nepřevádí
 
   // Starší uložené texty poklesu "Benefit: 228 Kč → 226 Kč (-1 %)" (log, přehled změn) převést
   // na nový tvar s částkou a desetinným místem. Ostatní texty beze změny
   upgradePriceDropText(text, url) {
-    const match = text.match(/^(.+): (\S.*?) → (\S.*?) \(-\d+ %\)$/);
+    // Starý text je krátký (štítek a dvě ceny) – delší se nečte, vzor by se na něm zdržel; cena šipku neobsahuje
+    if (typeof text !== "string" || text.length > this.changeTextMaxLength) return text;
+    const match = text.match(/^(.+): (\S[^→]*?) → (\S[^→]*?) \(-\d+ %\)$/);
     if (!match || !this.isAlzaUrl(url)) return text;
     const domainKey = this.getDomainKey(new URL(url).hostname);
     const previous = this.parsePrice(match[2]);
@@ -1390,14 +1622,30 @@ const AlzaCore = {
     if (text.startsWith("⚠️")) return "warning";
     if (text.startsWith("🎯")) return "target";
     this.changeIconPatterns ??= Object.entries({ warning: ["suspiciousGap", "suspiciousJump"], target: ["notifyTargetReached"] }).flatMap(([icon, keys]) =>
-      ["cz", "sk", "hu", "en"].flatMap((lang) =>
-        keys.map((key) => {
-          const parts = this.translate(lang, key, "\u0001", "\u0001", "\u0001").split("\u0001");
-          return { icon, pattern: new RegExp(`^${parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+?")}$`) };
-        })
-      )
+      ["cz", "sk", "hu", "en"].flatMap((lang) => keys.map((key) => ({ icon, parts: this.getTemplateParts(lang, key) })))
     );
-    return this.changeIconPatterns.find(({ pattern }) => pattern.test(text))?.icon ?? null;
+    return this.changeIconPatterns.find(({ parts }) => this.matchesTemplate(text, parts))?.icon ?? null;
+  },
+
+  // Pevné části šablony textu (mezi parametry {0}, {1}, {2}) – pro matchesTemplate
+  getTemplateParts(lang, key) {
+    return this.translate(lang, key, "\u0001", "\u0001", "\u0001").split("\u0001");
+  },
+
+  // Odpovídá text šabloně (parts z getTemplateParts; parametr = aspoň jeden znak)? Postupné hledání pevných částí
+  // zleva – lineární i na dlouhém cizím textu (regulární výraz s několika „.+?“ se na něm zdržel na sekundy).
+  // Nejbližší výskyt každé střední části nechá nejvíc místa pro zbytek, takže shoda se nepřehlédne
+  matchesTemplate(text, parts) {
+    if (parts.length === 1) return text === parts[0];
+    if (!text.startsWith(parts[0])) return false;
+    let position = parts[0].length;
+    for (const part of parts.slice(1, -1)) {
+      const found = text.indexOf(part, position + 1);
+      if (found < 0) return false;
+      position = found + part.length;
+    }
+    const last = parts[parts.length - 1];
+    return text.endsWith(last) && text.length - last.length >= position + 1;
   },
 
   // Text řádku změny bez emoji na začátku (starší uložené řádky – ikonu teď přidá zobrazení)
@@ -1412,19 +1660,15 @@ const AlzaCore = {
   getChangeTone(text) {
     if (typeof text !== "string") return null;
     const langs = ["cz", "sk", "hu", "en"];
-    if (this.getChangeIcon(text) === "warning") return "warning";
+    const icon = this.getChangeIcon(text); // Jednou – shoda se šablonami ve 4 jazycích se počítá pro každý řádek
+    if (icon === "warning") return "warning";
     // Nový kód a zlevnění po nákupu celým textem – „Nový slevový kód“ nezačíná jako „Nově“ (cz/sk), hu/en ano
-    this.downLinePatterns ??= langs.flatMap((lang) =>
-      ["notifyNewCode", "notifyPurchaseDrop"].map((key) => {
-        const parts = this.translate(lang, key, "\u0001", "\u0001", "\u0001").split("\u0001");
-        return new RegExp(`^${parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+?")}$`);
-      })
-    );
-    if (this.downLinePatterns.some((pattern) => pattern.test(text))) return "down";
+    this.downLineTemplates ??= langs.flatMap((lang) => ["notifyNewCode", "notifyPurchaseDrop"].map((key) => this.getTemplateParts(lang, key)));
+    if (this.downLineTemplates.some((parts) => this.matchesTemplate(text, parts))) return "down";
     if (/\(\+[^()]*%\)$/.test(text)) return "up";
     // Začátky textu „Nově …“ ve všech jazycích – spočítat jednou (volá se pro každý řádek přehledu i čísla na ikoně)
     this.newPricePrefixes ??= langs.map((lang) => this.translate(lang, "notifyNewPrice", "", "").split(" ")[0] + " ");
-    if (/\(-[^()]*%\)$/.test(text) || this.getChangeIcon(text) === "target" || this.newPricePrefixes.some((prefix) => text.startsWith(prefix))) return "down";
+    if (/\(-[^()]*%\)$/.test(text) || icon === "target" || this.newPricePrefixes.some((prefix) => text.startsWith(prefix))) return "down";
     const availability = text.match(/ → (.+)$/);
     if (availability) return langs.some((lang) => this.getAvailabilityLabel("in", lang) === availability[1]) ? "down" : "off";
     return null;
@@ -1443,31 +1687,63 @@ const AlzaCore = {
   // === Parsování stránky produktu ===
 
   // Cena z textu Alzy ("29 490,-", "1 299,90 €") bez znaménka – rozdíl ceny se znaménkem: parsePriceDifference,
-  // obecné číslo: toNumber. Česky, slovensky a maďarsky Alza tisíce odděluje mezerou a desetinná je čárka; v anglické
-  // verzi (i API objednávek pro účet s angličtinou) jsou tisíce s čárkou a desetinná tečka ("3,439,-", "1,299.90 €").
-  // Oddělovač tisíců: čárka i tečka, když jsou v textu obě (desetinný je ten poslední), čárka víckrát za sebou,
-  // nebo jediná čárka a za ní právě tři číslice (cena na tři desetinná místa na Alze není: Kč a Ft celé, € na dvě)
+  // obecné číslo: toNumber. Pravidla čtení čísla: readNumberParts
   parsePrice(priceText) {
-    const digits = String(priceText)
-      .replace(/[^\d,.]/g, "")
-      .replace(/^[,.]+|[,.]+$/g, ""); // „,-“ na konci ceny
-    const commas = digits.split(",").length - 1;
-    const dots = digits.split(".").length - 1;
-    if (commas > 0 && dots > 0) {
-      const decimal = digits.lastIndexOf(",") > digits.lastIndexOf(".") ? "," : ".";
-      return parseFloat(digits.replaceAll(decimal === "," ? "." : ",", "").replace(decimal, "."));
-    }
-    if (commas > 1 || (commas === 1 && /^[1-9]\d{0,2},\d{3}$/.test(digits))) return parseFloat(digits.replaceAll(",", ""));
-    if (dots > 1) return parseFloat(digits.replaceAll(".", ""));
-    return parseFloat(digits.replace(",", "."));
+    return this.readNumber(priceText);
+  },
+
+  // Číselný údaj v textu: číslice, mezi nimi mezera před trojicí číslic (tisíce – obyčejná, pevná, úzká i úzká pevná
+  // mezera), tečka nebo čárka. Jen první údaj – číslice celého textu slepené dohromady dávaly nesmysl („1 299,- Kč/1 ks“
+  // jako 1 299,1). Vzor bez nejednoznačnosti (každé opakování začíná oddělovačem) – i dlouhý cizí text projde jednou
+  numberToken: /\d+(?:[ \u00a0\u2009\u202f]\d{3}(?!\d)|[.,]\d+)*/,
+  numberSpaces: /[ \u00a0\u2009\u202f]/g,
+
+  // Jediné čtení čísla z textu Alzy pro ceny, ceny za jednotku, velikosti balení i parametry → { value (NaN = není),
+  // decimals (počet desetinných míst) }. Česky, slovensky a maďarsky Alza tisíce odděluje mezerou a desetinná je
+  // čárka; v anglické verzi (i API objednávek pro účet s angličtinou) jsou tisíce s čárkou a desetinná tečka
+  // („3,439,-“, „1,299.90 €“), maďarsky a v e-mailech i tečka („12.990,-“). Oddělovač tisíců: čárka i tečka, když
+  // jsou v údaji obě (desetinný je ten poslední), týž oddělovač víckrát, nebo jediný oddělovač a za ním právě tři
+  // číslice po celé části 1–999 (cena na tři desetinná místa na Alze není: Kč a Ft celé, € na dvě; „0,125“ je
+  // desetinné). groups = false: jediný oddělovač je vždy desetinný (kapacity, spotřeba, váha – „1,250 kg“, „268.8 Wh“)
+  readNumberParts(text, { groups = true } = {}) {
+    const token = String(text ?? "").match(this.numberToken)?.[0];
+    if (!token) return { value: NaN, decimals: 0 };
+    const plain = token.replace(this.numberSpaces, "");
+    const separators = plain.match(/[.,]/g) || [];
+    let decimal = null;
+    if (new Set(separators).size > 1) decimal = separators[separators.length - 1];
+    else if (separators.length === 1 && !(groups && /^[1-9]\d{0,2}[.,]\d{3}$/.test(plain))) decimal = separators[0];
+    if (!decimal) return { value: Number(plain.replace(/[.,]/g, "")), decimals: 0 };
+    const at = plain.lastIndexOf(decimal);
+    const fraction = plain.slice(at + 1);
+    return { value: Number(`${plain.slice(0, at).replace(/[.,]/g, "")}.${fraction}`), decimals: fraction.length };
+  },
+
+  // Číslo z textu (readNumberParts); signed = minus na začátku textu (i pomlčka „–“ a matematické „−“) dělá číslo
+  // záporným – „,-“ na konci je konec ceny, ne znaménko
+  readNumber(text, { groups = true, signed = false } = {}) {
+    const { value } = this.readNumberParts(text, { groups });
+    return signed && this.startsWithMinus(text) ? -value : value;
+  },
+
+  startsWithMinus(text) {
+    return /^\s*[-−–]/.test(String(text ?? ""));
   },
 
   // Ceny uložené do 2026.12.3 z anglické verze Alzy: parsePrice četl čárku tisíců jako desetinnou („3,439,-“ jako
   // 3,439 Kč, „1,000,-“ jako 1 Kč). Oprava při další kontrole produktu: uložená cena pod 1 000, která vynásobená
   // tisícem padne do ±50 % některé z nově načtených cen, je tisícina skutečné ceny. Skutečná cena se tisíckrát
-  // nezmění a cena 999 (správně uložená) po vynásobení k ceně 1 049 nesedí. references = nově načtené ceny
+  // nezmění a cena 999 (správně uložená) po vynásobení k ceně 1 049 nesedí. references = nově načtené ceny.
+  // Hodnota rovná některé z nových cen je skutečná cena (akce za 1 Kč), ne tisícina. Opravují se jen data
+  // uložená před opravou čtení (thousandsFixedAt) – jinak by se skutečné nízké ceny násobily pořád dokola
   isThousandsMisread(value, references) {
-    return typeof value === "number" && value > 0 && value < 1000 && references.some((reference) => reference > 0 && Math.abs(value * 1000 - reference) <= reference * 0.5);
+    return (
+      typeof value === "number" &&
+      value > 0 &&
+      value < 1000 &&
+      !references.includes(value) &&
+      references.some((reference) => reference > 0 && Math.abs(value * 1000 - reference) <= reference * 0.5)
+    );
   },
 
   // Nově načtené ceny (ceny stránky, mapa typ → cena, nebo záznam) jako seznam čísel pro isThousandsMisread
@@ -1475,12 +1751,14 @@ const AlzaCore = {
     return Object.values(this.toPriceMap(prices || {})).filter((value) => value > 0);
   },
 
-  // Opraví tisíciny v historii produktu (mění entries) podle nově načtených cen; vrací počet opravených hodnot
+  // Opraví tisíciny v historii produktu (mění entries) podle nově načtených cen; vrací počet opravených hodnot.
+  // Jen záznamy začaté před opravou čtení (thousandsFixedAt) – pozdější ceny četl už opravený parsePrice
   repairThousandsHistory(entries, prices) {
     const references = this.getThousandsReferences(prices);
     if (references.length === 0 || !Array.isArray(entries)) return 0;
     let repaired = 0;
     entries.forEach((entry) => {
+      if (typeof entry?.t === "number" && entry.t >= this.thousandsFixedAt) return;
       Object.entries(entry?.p && typeof entry.p === "object" ? entry.p : {}).forEach(([type, value]) => {
         if (!this.isThousandsMisread(value, references)) return;
         entry.p[type] = Math.round(value * 1000 * 100) / 100;
@@ -1491,10 +1769,12 @@ const AlzaCore = {
   },
 
   // Totéž v záznamu ceny (mění record): ceny podle typů, minimum / maximum, ceny šipky změny, ceny jiných stavů
-  // a množstevní slevy. Vrací počet opravených hodnot
+  // a množstevní slevy. Vrací počet opravených hodnot. Záznam zapsaný po opravě čtení (lastUpdated od
+  // thousandsFixedAt) už opravou prošel při tom zápisu (AlzaStore mergePrices) – znovu se neopravuje
   repairThousandsRecord(record, prices) {
     const references = this.getThousandsReferences(prices);
     if (references.length === 0 || !record || typeof record !== "object") return 0;
+    if (typeof record.lastUpdated === "number" && record.lastUpdated >= this.thousandsFixedAt) return 0;
     let repaired = 0;
     const fix = (value) => {
       if (!this.isThousandsMisread(value, references)) return value;
@@ -1568,11 +1848,13 @@ const AlzaCore = {
     return { terms, title };
   },
 
-  extractPromoPrice(element, parent, promoIconUrl) {
+  // Ikona jen z vlastního řádku: řádek „Koupit s kódem“ má kupón jako vložené SVG (promo-action-prices__voucher-icon),
+  // ne obrázek – první obrázek na stránce by byl cashbacku a kód by v seznamu ukazoval jeho ikonu
+  extractPromoPrice(element, parent) {
     if (!element || !parent) return null;
 
     const price = this.parsePositivePrice(element.textContent);
-    return price === null ? null : { price, icon: promoIconUrl };
+    return price === null ? null : { price, icon: parent.querySelector?.(".promo-action-prices__icon")?.getAttribute("src") || null };
   },
 
   extractOriginalPrice(element) {
@@ -1619,10 +1901,6 @@ const AlzaCore = {
   },
 
   extractPricesFromDocument(doc) {
-    // Extract icon
-    const promoIconElement = doc.querySelector(".promo-action-prices__icon");
-    const promoIconUrl = promoIconElement ? promoIconElement.getAttribute("src") : null;
-
     // Extract base prices (support both old and new Alza layout)
     const comparePriceElement = doc.querySelector(".price-box__compare-price, .js-compare-price, .ads-pb__original-price--strike");
     const originalPrice = this.extractOriginalPrice(comparePriceElement);
@@ -1634,10 +1912,10 @@ const AlzaCore = {
     const applusInfo = this.findPromoPriceElement(doc, ["applus"]);
 
     // Extract promo prices
-    const discount = this.extractPromoPrice(discountInfo.element, discountInfo.parent, promoIconUrl);
-    const scrappage = this.extractPromoPrice(scrappageInfo.element, scrappageInfo.parent, promoIconUrl);
-    const cashback = this.extractPromoPrice(cashbackInfo.element, cashbackInfo.parent, promoIconUrl);
-    const applus = this.extractPromoPrice(applusInfo.element, applusInfo.parent, promoIconUrl);
+    const discount = this.extractPromoPrice(discountInfo.element, discountInfo.parent);
+    const scrappage = this.extractPromoPrice(scrappageInfo.element, scrappageInfo.parent);
+    const cashback = this.extractPromoPrice(cashbackInfo.element, cashbackInfo.parent);
+    const applus = this.extractPromoPrice(applusInfo.element, applusInfo.parent);
     // Kód k ceně – v seznamu jde zkopírovat a vložit s ním zboží do košíku (cart-warning.js)
     const discountCode = discount ? this.getPromoCode(discountInfo.parent) : null;
     if (discountCode) discount.code = discountCode;
@@ -1661,7 +1939,7 @@ const AlzaCore = {
     let priceBox = null;
 
     if (mainPriceBoxWrapper) {
-      specialPriceElement = mainPriceBoxWrapper.querySelector(".price-box__primary-price, .js-price-box__primary-price__value, .ads-pb__price-value");
+      specialPriceElement = mainPriceBoxWrapper.querySelector(this.mainPriceSelector);
       specialPriceHeader = mainPriceBoxWrapper.querySelector(".price-box__header-text, .ads-pb__header");
       specialPriceHeaderContainer = mainPriceBoxWrapper;
       priceBox = mainPriceBoxWrapper.querySelector(".price-box, .js-price-box, .ads-pb");
@@ -1741,18 +2019,29 @@ const AlzaCore = {
   // Přepínač "Zobrazovat ceny bez DPH" prohodí hlavní a vedlejší cenu v boxu. Hlavní cena je s DPH,
   // když vedlejší říká "bez DPH". true = s DPH, false = bez DPH, null = nepodařilo se poznat
   getVatState(doc) {
-    const secondary = doc.querySelector(".js-price-detail__main-price-box-wrapper .js-secondary-price, .js-secondary-price");
-    const text = secondary?.textContent.replace(/\s+/g, " ").trim().toLowerCase();
+    const text = this.getSecondaryPriceText(doc);
     if (!text) return null;
     if (this.vatTextPatterns.mainWithVat.test(text)) return true;
     if (this.vatTextPatterns.mainWithoutVat.test(text)) return false;
     return null;
   },
 
-  // Vedlejší cena v boxu: "bez DPH 22 306,-" = hlavní cena je s DPH; "s DPH …" = hlavní je bez DPH (přepínač)
+  // Vedlejší cena v boxu: "bez DPH 22 306,-" = hlavní cena je s DPH; "s DPH …" = hlavní je bez DPH (přepínač).
+  // Anglická verze Alzy: "without VAT 19,734,-" (ověřeno 2026-12-07); opačný případ podle obvyklých anglických tvarů
   vatTextPatterns: {
-    mainWithVat: /^(bez dph|áfa nélkül|nettó)/,
-    mainWithoutVat: /^(s dph|vč\. dph|áfával|áfa-val|bruttó)/,
+    mainWithVat: /^(bez dph|áfa nélkül|nettó|without vat)/,
+    mainWithoutVat: /^(s dph|vč\. dph|áfával|áfa-val|bruttó|with vat|incl\. vat|including vat)/,
+  },
+
+  // Hlavní cena v cenovém boxu detailu (starší i nový vzhled Alzy)
+  mainPriceSelector: ".price-box__primary-price, .js-price-box__primary-price__value, .ads-pb__price-value",
+
+  // Text vedlejší ceny („bez DPH 22 306,-“) malými písmeny s jednou mezerou: z hlavního cenového boxu, jinak první na
+  // stránce; "" = není
+  getSecondaryPriceText(doc) {
+    const box = doc.querySelector(".js-price-detail__main-price-box-wrapper");
+    const element = box?.querySelector(".js-secondary-price") || doc.querySelector(".js-secondary-price");
+    return element?.textContent.replace(/\s+/g, " ").trim().toLowerCase() || "";
   },
 
   // Smí se ceny z dokumentu uložit? Vrací klíč textu s důvodem, nebo null. Bez přihlášení chybí
@@ -1791,6 +2080,314 @@ const AlzaCore = {
     return withVat === false ? "notifyProblemWithoutVat" : problem;
   },
 
+  // === Ceny bez DPH (volba „Zobrazovat ceny bez DPH“ v účtu Alzy) ===
+  // Stránka i stažené detaily pak ukazují ceny bez DPH, do historie ale patří ceny s DPH. Převod (× sazba) by se
+  // spletl o 1 Kč (Alza ceny bez DPH zaokrouhluje: cashback 49 579 bez DPH je 59 990, ne 59 991). Ceny s DPH proto
+  // dává anonymní API Alzy (commodity/v1 s ceníkem účtu, bez cookies a osobního identifikátoru): s DPH vždy, i když
+  // má účet volbu zapnutou, a akční ceny nezaokrouhlené. Zatím jen alza.cz – SK a HU nejsou ověřené
+  grossPriceApi: { alza_cz: { host: "webapi.alza.cz", country: "CZ" } },
+  grossPriceTimeoutMs: 10000,
+
+  // Adresa anonymního dotazu na ceny produktu z adresy API, kterou má na stránce cenový box (data-api-url):
+  // číslo produktu a ceník (pgrik – volba bez DPH ho mění, ceny ceníku ale zůstávají). Osobní identifikátor
+  // (ucik) se nepřenáší. productUrl = adresa produktu – API musí patřit jemu. null = nejde
+  getGrossPriceApiUrl(doc, domainKey, productUrl = null) {
+    const api = this.isKnownDomain(domainKey) ? this.grossPriceApi[domainKey] : null;
+    if (!api) return null;
+    const productId = productUrl ? this.getProductId(productUrl) : null;
+    const elements = [doc.querySelector(".js-price-detail__main-price-box-wrapper [data-api-url]"), ...doc.querySelectorAll("[data-api-url]")];
+    for (const element of elements) {
+      let url;
+      try {
+        url = new URL(element?.getAttribute("data-api-url") || "");
+      } catch {
+        continue;
+      }
+      const id = url.pathname.match(/^\/api\/commodity\/v\d+\/(\d+)(?:\/|$)/)?.[1];
+      const pgrik = url.searchParams.get("pgrik");
+      if (url.protocol !== "https:" || url.hostname !== api.host || !id || !/^[\w-]{1,64}$/.test(pgrik || "")) continue;
+      if (productId && id !== productId) continue;
+      return `https://${api.host}/api/commodity/v1/${id}?country=${api.country}&pgrik=${pgrik}&ucik=null`;
+    }
+    return null;
+  },
+
+  // Hlavní cena stránky bez DPH a vedlejší cena s DPH („s DPH 381,-“): { net, gross }, jinak null (stránka s DPH,
+  // nebo cenu nejde přečíst). Kontrola, že API ukazuje tentýž ceník jako stránka
+  getVatPair(doc) {
+    const box = doc.querySelector(".js-price-detail__main-price-box-wrapper");
+    const text = this.getSecondaryPriceText(doc);
+    if (!this.vatTextPatterns.mainWithoutVat.test(text)) return null;
+    const net = this.parsePositivePrice(box?.querySelector(this.mainPriceSelector)?.textContent ?? "");
+    const gross = this.parsePositivePrice(text);
+    return net && gross && gross >= net ? { net, gross } : null;
+  },
+
+  // Sazba DPH produktu (procenta) ze stránky v kterémkoli režimu: hlavní cena a vedlejší („bez DPH 315,-“ / „s DPH
+  // 381,-“), poměr přichycený na sazbu domény (vatRates). Bez vedlejší ceny u ceny na alza.cz 0 (knihy). null = nejde
+  getDocumentVatRate(doc, domainKey) {
+    const rates = this.isKnownDomain(domainKey) ? this.vatRates[domainKey] : null;
+    const box = doc.querySelector(".js-price-detail__main-price-box-wrapper");
+    const main = this.parsePositivePrice(box?.querySelector(this.mainPriceSelector)?.textContent ?? "");
+    if (!rates || !main) return null;
+    const text = this.getSecondaryPriceText(doc);
+    if (!text) return rates.includes(0) ? 0 : null;
+    const other = this.parsePositivePrice(text);
+    if (!other) return null;
+    if (this.vatTextPatterns.mainWithVat.test(text)) return this.snapVatRate(main, other, domainKey);
+    if (this.vatTextPatterns.mainWithoutVat.test(text)) return this.snapVatRate(other, main, domainKey);
+    return null;
+  },
+
+  // Sazba domény, na kterou vychází poměr ceny s DPH a bez DPH (obě zaokrouhlené jako na stránce); null = žádná
+  snapVatRate(gross, net, domainKey) {
+    const step = this.getCurrencyStep(domainKey);
+    const fits = (this.vatRates[domainKey] || []).filter((rate) => Math.abs(net * (1 + rate / 100) - gross) <= step * (1 + rate / 100) + 1e-9);
+    return fits.length === 1 ? fits[0] : null;
+  },
+
+  // Sazba pro zobrazení mimo stránku Alzy (popup, nastavení, notifikace): doména, kde poslední ověření DPH našlo ceny
+  // bez DPH (volba v účtu Alzy – storageKeys.vatCheck) → sazba produktu (záznam ceny), jinak základní sazba domény;
+  // null = ukazovat s DPH
+  getNetDisplayRate(vatChecks, domainKey, record = null) {
+    if (!this.isKnownDomain(domainKey) || vatChecks?.[domainKey]?.withVat !== false) return null;
+    return this.getRecordVatRate(record) ?? this.domains[domainKey].vatRate ?? null;
+  },
+
+  // Sazby pro zobrazení bez DPH k produktům ({ domain, url }) v popupu a nastavení: načte ověření DPH a záznamy cen jen
+  // domén v režimu bez DPH (jinak nic navíc) a vrátí funkci (doména, adresa) → sazba | null (s DPH)
+  async loadNetDisplayRates(items) {
+    const vatKey = this.storageKeys.vatCheck;
+    const { [vatKey]: checks } = await chrome.storage.local.get(vatKey);
+    const net = (items || []).filter((item) => item && checks?.[item.domain]?.withVat === false && this.isAlzaUrl(item.url));
+    const records = net.length > 0 ? await chrome.storage.local.get([...new Set(net.map(({ domain, url }) => this.getPriceKey(domain, url)))]) : {};
+    return (domain, url = null) => this.getNetDisplayRate(checks, domain, url && this.isAlzaUrl(url) ? records[this.getPriceKey(domain, url)] : null);
+  },
+
+  // Adresy domén, kde poslední ověření DPH našlo ceny bez DPH ("alza.cz") – poznámka u cen v popupu a nastavení
+  getNetDisplayHosts(vatChecks) {
+    return Object.keys(this.domains)
+      .filter((domain) => vatChecks?.[domain]?.withVat === false)
+      .map((domain) => new URL(this.domains[domain].origin).hostname.replace(/^www./, ""));
+  },
+
+  // Sazba DPH pro texty bez DPH (kontrola na pozadí je píše v obou verzích): sazba produktu, jinak základní sazba domény
+  getTextVatRate(domainKey, record = null) {
+    return this.getRecordVatRate(record) ?? this.domains[domainKey]?.vatRate ?? null;
+  },
+
+  // Texty změny ve verzi podle režimu zobrazení domény v okamžiku zobrazení (přehled změn v popupu, notifikace) –
+  // přepnutí „Zobrazovat ceny bez DPH“ v účtu Alzy se tak projeví i u změn zjištěných dřív. item = { domain?, url,
+  // lines, linesGross?, linesNet?, price?, priceGross?, priceNet? }; záznamy starších verzí mají jen lines a price
+  getItemDomain(item) {
+    if (this.isKnownDomain(item?.domain)) return item.domain;
+    return item?.url && this.isAlzaUrl(item.url) ? this.getDomainKey(new URL(item.url).hostname) : null;
+  },
+
+  isNetDisplay(vatChecks, item) {
+    const domain = this.getItemDomain(item);
+    return Boolean(domain) && vatChecks?.[domain]?.withVat === false;
+  },
+
+  // rate = sazba produktu pro převod záznamu starší verze (jinak základní sazba domény)
+  getVatLines(item, vatChecks, rate = null) {
+    const net = this.isNetDisplay(vatChecks, item);
+    const lines = net ? item?.linesNet : item?.linesGross;
+    if (Array.isArray(lines) && lines.length > 0) return lines;
+    const old = Array.isArray(item?.lines) ? item.lines : [];
+    if (!net || Array.isArray(item?.linesGross)) return old;
+    const domain = this.getItemDomain(item);
+    return old.map((text) => this.toNetChangeText(text, domain, rate ?? this.getTextVatRate(domain)));
+  },
+
+  getVatPrice(item, vatChecks, rate = null) {
+    const net = this.isNetDisplay(vatChecks, item);
+    const price = net ? item?.priceNet : item?.priceGross;
+    if (price) return price;
+    if (!net || !item?.price || item.priceGross) return item?.price || null;
+    const domain = this.getItemDomain(item);
+    return this.toNetChangeText(item.price, domain, rate ?? this.getTextVatRate(domain));
+  },
+
+  // Text změny uložený starší verzí (jen jedna verze – s DPH: starší verze ceny bez DPH neukazovaly) → bez DPH:
+  // každá částka sazbou (s desetinnými místy, má-li je – cena za kus), rozdíl „A → B (-D“ z převedených cen jako
+  // formatPriceDrop. Procenta, data a ostatní text beze změny
+  toNetChangeText(text, domainKey, vatRate) {
+    if (typeof text !== "string" || !(vatRate > 0) || !this.isKnownDomain(domainKey)) return text;
+    const { currency, locale } = this.domains[domainKey];
+    const space = "[\\s\\u00a0\\u202f]";
+    const amount = `\\d{1,3}(?:${space}\\d{3})*(?:,\\d+)?${space}${currency}`;
+    // Částky napsal formatPrice / formatUnitPrice (mezera tisíců, desetinná čárka) – jediná čárka je vždy desetinná
+    const read = (value) => {
+      const { value: number, decimals } = this.readNumberParts(value, { groups: false });
+      return { net: number / (1 + vatRate / 100), decimals };
+    };
+    const write = ({ net, decimals }) =>
+      decimals > 0 ? `${net.toLocaleString(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })} ${currency}` : this.formatPrice(this.roundShownPrice(net, domainKey), domainKey);
+    const pattern = new RegExp(`(${amount}) → (${amount}) \\(([-+])${amount}|(${amount})`, "g");
+    return text.replace(pattern, (match, from, to, sign, single) => {
+      if (single) return write(read(single));
+      const [a, b] = [read(from), read(to)].map(({ net }) => this.roundShownPrice(net, domainKey));
+      return `${this.formatPrice(a, domainKey)} → ${this.formatPrice(b, domainKey)} (${sign}${this.formatPrice(Math.abs(b - a), domainKey)}`;
+    });
+  },
+
+  // Stažená stránka v režimu bez DPH → ceny s DPH bez API (kontrola na pozadí nemá oprávnění k webapi.alza.cz):
+  // hlavní cena s DPH je na stránce (vedlejší cena), ostatní ceny sazbou produktu (page.vatRate). Alza ceny bez DPH
+  // zaokrouhluje, převod se tak může o krok měny splést – cena o krok jiná než uložená (lastPrices) se bere jako
+  // uložená, ať nevzniká falešná změna. Přesné ceny doplní stránka seznamu nebo detail (API). null = nejde
+  convertPageToGross(page, lastPrices, domainKey) {
+    const pair = page?.grossSource?.pair;
+    const rate = page?.vatRate;
+    if (!pair || !Number.isInteger(rate) || this.snapVatRate(pair.gross, pair.net, domainKey) !== rate) return null;
+    const step = this.getCurrencyStep(domainKey);
+    const prices = {};
+    for (const [type, value] of Object.entries(page.prices || {})) {
+      const net = this.getNumericPrice(value);
+      if (net === null || this.metaKeys.includes(type)) {
+        prices[type] = value;
+        continue;
+      }
+      const last = lastPrices?.[type];
+      let gross = net === pair.net ? pair.gross : this.roundShownPrice(net * (1 + rate / 100), domainKey);
+      if (typeof last === "number" && gross !== last && Math.abs(gross - last) <= step + 1e-9) gross = last;
+      prices[type] = typeof value === "number" ? gross : { ...value, price: gross };
+    }
+    return { prices, ...this.toGrossMeta(page, 1 + rate / 100, domainKey) };
+  },
+
+  // Sazba DPH produktu ze záznamu ceny (null = neznámá – zobrazení pak základní sazbou domény)
+  getRecordVatRate(record) {
+    return Number.isInteger(record?.vatRate) ? record.vatRate : null;
+  },
+
+  // Cena bez DPH k uložené ceně s DPH (vatRate v procentech); bez sazby cena beze změny. Nezaokrouhluje – to
+  // udělá formátování (formatPrice)
+  toNetPrice(price, vatRate) {
+    return typeof vatRate === "number" && vatRate > 0 && typeof price === "number" ? price / (1 + vatRate / 100) : price;
+  },
+
+  // Cena, jak se ukáže: bez DPH zaokrouhlená jako ceny Alzy, jinak beze změny
+  toShownPrice(price, vatRate, domainKey) {
+    return typeof vatRate === "number" && vatRate > 0 && typeof price === "number" ? this.roundShownPrice(this.toNetPrice(price, vatRate), domainKey) : price;
+  },
+
+  // Rozdíl dvou uložených cen (a − b) v režimu zobrazení – z ukázaných cen, ne převodem rozdílu: 2 392 → 2 389 Kč
+  // s DPH je bez DPH 1 977 → 1 974 Kč, rozdíl 3 Kč (převod rozdílu by dal 2,48 → 2 Kč a text by nesouhlasil)
+  formatPriceDifference(a, b, domainKey, vatRate = null) {
+    return this.formatPrice(this.toShownPrice(a, vatRate, domainKey) - this.toShownPrice(b, vatRate, domainKey), domainKey);
+  },
+
+  // A zpět: cena s DPH k ceně bez DPH, kterou zadal uživatel (cílová cena), zaokrouhlená jako ceny Alzy
+  toGrossPrice(price, vatRate, domainKey) {
+    return typeof vatRate === "number" && vatRate > 0 ? this.roundShownPrice(price * (1 + vatRate / 100), domainKey) : price;
+  },
+
+  // Nejmenší krok ceny, jak ji Alza ukazuje: 1 Kč / 1 Ft, 1 cent (tolerance zaokrouhlení cen bez DPH)
+  getCurrencyStep(domainKey) {
+    return this.domains[domainKey]?.currency === "€" ? 0.01 : 1;
+  },
+
+  // Cena z hodnoty ceny v záznamu nebo na stránce (číslo, nebo { price, icon, code… }); null = není cena
+  getNumericPrice(value) {
+    if (typeof value === "number") return value;
+    return this.isPlainObject(value) && typeof value.price === "number" ? value.price : null;
+  },
+
+  // Cena tak, jak ji Alza ukazuje: Kč a Ft celé, € na centy
+  roundShownPrice(value, domainKey) {
+    const step = this.domains[domainKey]?.currency === "€" ? 100 : 1;
+    return Math.round(value * step) / step;
+  },
+
+  // Ceny s DPH z odpovědi API: { rate, values: [{ exact, shown }] } nebo null. rate = poměr ceny s DPH a bez DPH
+  // hlavní ceny (sazba produktu, i snížená), exact = cena s DPH na haléře, shown = jak ji Alza ukazuje.
+  // Hlavní cena (u ceny s AlzaPlus+ ta bez členství), přeškrtnutá a ceny akcí (kód, cashback, AlzaPlus+…)
+  readGrossPrices(json, domainKey) {
+    const info = json?.priceInfo;
+    const gross = Number(info?.priceNoCurrency);
+    const net = Number(info?.priceWithoutVatNoCurrency);
+    if (!(gross > 0) || !(net > 0)) return null;
+    const rate = gross / net;
+    if (!(rate >= 1 && rate <= 1.3)) return null;
+    const values = [];
+    const add = (exact, text) => {
+      const value = Number(exact);
+      const shown = this.parsePositivePrice(String(text ?? "")) || (value > 0 ? this.roundShownPrice(value, domainKey) : null);
+      if (shown) values.push({ exact: value > 0 ? value : shown, shown });
+    };
+    add(gross, info.priceWithVat);
+    if (info.comparePrice || info.comparePriceValueRounded) add(info.comparePriceValueRounded, info.comparePrice);
+    (Array.isArray(info.promoPrices) ? info.promoPrices : []).forEach((promo) => add(promo?.unformattedPrice, promo?.formattedPrice));
+    return { rate, values };
+  },
+
+  // Cena s DPH k ceně bez DPH ze stránky: ta cena API, která po odečtení DPH vychází na cenu stránky (podle hodnoty,
+  // ne převodem). Tolerance krok měny – Alza cenu bez DPH zaokrouhluje a přeškrtnutou cenu API dává jen zaokrouhlenou.
+  // null = žádná, nebo dvě různé stejně blízko (raději neuložit)
+  findGrossPrice(net, gross, domainKey) {
+    const step = this.getCurrencyStep(domainKey);
+    const close = gross.values
+      .map((value) => ({ shown: value.shown, diff: Math.abs(value.exact / gross.rate - net) }))
+      .filter(({ diff }) => diff <= step + 1e-9)
+      .sort((a, b) => a.diff - b.diff);
+    if (close.length === 0) return null;
+    const rival = close.find(({ shown }) => shown !== close[0].shown);
+    if (rival && rival.diff <= step / 2 + 1e-9) return null;
+    return close[0].shown;
+  },
+
+  // Ceny stránky bez DPH ({ typ: cena | { price, … } }) → s DPH podle API, stejné typy a údaje. Hlavní cena musí
+  // vyjít na vedlejší cenu s DPH ze stránky (pair), jinak API ukazuje jiný ceník. null = některá cena nesedí
+  toGrossPrices(prices, gross, pair, domainKey) {
+    if (!gross || !pair || this.findGrossPrice(pair.net, gross, domainKey) !== pair.gross) return null;
+    const result = {};
+    for (const [type, value] of Object.entries(prices || {})) {
+      const net = this.getNumericPrice(value);
+      if (net === null || this.metaKeys.includes(type)) {
+        result[type] = value;
+        continue;
+      }
+      const shown = this.findGrossPrice(net, gross, domainKey);
+      if (shown === null) return null;
+      result[type] = typeof value === "number" ? shown : { ...value, price: shown };
+    }
+    return result;
+  },
+
+  // Metaúdaje záznamu bez historie (ceny jiných stavů, množstevní slevy) jsou jiné produkty a řádky, API je nemá –
+  // převod sazbou hlavní ceny (případná koruna rozdílu nevadí, nic se z nich neoznamuje)
+  toGrossMeta({ conditions = null, quantityTiers = null }, rate, domainKey) {
+    const convert = (value) => (typeof value === "number" ? this.roundShownPrice(value * rate, domainKey) : value);
+    return {
+      conditions: conditions?.prices ? { ...conditions, prices: Object.fromEntries(Object.entries(conditions.prices).map(([key, value]) => [key, convert(value)])) } : conditions,
+      quantityTiers: Array.isArray(quantityTiers) ? quantityTiers.map((tier) => (Array.isArray(tier) ? [tier[0], tier[1], convert(tier[2])] : tier)) : quantityTiers,
+    };
+  },
+
+  // Stránka v režimu bez DPH (živá nebo stažená) → ceny s DPH z API. source = { apiUrl, pair, prices, conditions,
+  // quantityTiers }; vrací { prices, conditions, quantityTiers } s DPH, nebo null (nejde – ceny se neuloží jako
+  // dosud). Volá se ze stránky Alzy (content script): API povoluje dotazy z www.alza.cz, ve Firefoxu proto
+  // content.fetch (fetch content scriptu by šel z adresy rozšíření)
+  async fetchGrossPrices(source, domainKey) {
+    if (!source?.apiUrl || !source.pair) return null;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.grossPriceTimeoutMs);
+    try {
+      const pageFetch = typeof globalThis.content?.fetch === "function" ? globalThis.content.fetch.bind(globalThis.content) : fetch;
+      const response = await pageFetch(source.apiUrl, { credentials: "omit", signal: controller.signal });
+      if (!response.ok) return null;
+      const gross = this.readGrossPrices(await response.json(), domainKey);
+      const prices = this.toGrossPrices(source.prices, gross, source.pair, domainKey);
+      return prices ? { prices, ...this.toGrossMeta(source, gross.rate, domainKey) } : null;
+    } catch (error) {
+      console.warn("AllyZap – ceny s DPH z API Alzy se nepodařilo načíst:", error?.message || error);
+      return null;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  },
+
   getProductImage(doc) {
     const url = doc.querySelector('meta[property="og:image"]')?.getAttribute("content");
     return this.isAlzaImageUrl(url) ? url : null;
@@ -1812,17 +2409,8 @@ const AlzaCore = {
   // Historie pro zobrazení (tabulka, počet změn, graf): záznamy lišící se jen názvem sloučit – ukazují
   // se změny cen a dostupnosti. Vrací kopie, uložená historie se nemění
   getPriceChangeHistory(entries) {
-    const result = [];
-    (entries || []).forEach((entry) => {
-      const prev = result[result.length - 1];
-      // Přes díru ve sledování (isHistoryGap) se neslučuje – stejná cena po dlouhé pauze není souvislé sledování
-      if (prev && prev.a === entry.a && this.isSamePriceMap(prev.p, entry.p) && !this.isHistoryGap(prev, entry.t)) {
-        prev.s = Math.max(prev.s, entry.s);
-      } else {
-        result.push({ ...entry });
-      }
-    });
-    return result;
+    // Přes díru ve sledování se neslučuje (mergeSameEntries) – stejná cena po dlouhé pauze není souvislé sledování
+    return this.mergeSameEntries(entries || [], { names: false, copy: true });
   },
 
   // Dostupnost na detailu produktu (v seznamu se čte z položky seznamu). Alza markup mění,
@@ -1842,19 +2430,22 @@ const AlzaCore = {
 
   // === Dostupnost a historie ===
 
-  // Text dostupnosti → kód (in/order/expected/out/ended); neznámý text se uloží zkrácený
+  // Text dostupnosti → kód (in/order/expected/out/ended); neznámý text se uloží zkrácený. Texty jazyka domény,
+  // pak anglické – anglická verze Alzy („In stock > 5 pcs“) je na stejné doméně
   classifyAvailability(raw, lang) {
     if (raw === null || raw === undefined) return null;
     if (this.availabilityCodes.includes(raw)) return raw;
     if (typeof raw !== "string") return null;
 
     const text = raw.toLowerCase();
-    const startsWith = (key) => text.startsWith(this.translate(lang, key).toLowerCase());
-    if (startsWith("saleEnded")) return "ended";
-    if (startsWith("inStock")) return "in";
-    if (startsWith("onOrder")) return "order";
-    if (startsWith("expected") || startsWith("inTransit")) return "expected";
-    if (startsWith("currentlyUnavailable") || startsWith("notAvailable")) return "out";
+    for (const textLang of lang === "en" ? ["en"] : [lang, "en"]) {
+      const startsWith = (key) => text.startsWith(this.translate(textLang, key).toLowerCase());
+      if (startsWith("saleEnded")) return "ended";
+      if (startsWith("inStock")) return "in";
+      if (startsWith("onOrder")) return "order";
+      if (startsWith("expected") || startsWith("inTransit")) return "expected";
+      if (startsWith("currentlyUnavailable") || startsWith("notAvailable")) return "out";
+    }
     return raw.slice(0, 40);
   },
 
@@ -1871,8 +2462,8 @@ const AlzaCore = {
     for (const [key, value] of Object.entries(prices)) {
       if (this.metaKeys.includes(key) || this.ignoredPriceTypes.includes(key)) continue;
 
-      const numericPrice = typeof value === "object" && value !== null ? value.price : value;
-      if (typeof numericPrice !== "number" || Number.isNaN(numericPrice)) continue;
+      const numericPrice = this.getNumericPrice(value);
+      if (numericPrice === null || Number.isNaN(numericPrice)) continue;
 
       result.push({
         price: numericPrice,
@@ -1984,7 +2575,7 @@ const AlzaCore = {
   // Vrácené zboží (stav položky, banner „Produkt byl vrácen“, dobropis) se nevrací – hlídání po nákupu by u něj dál
   // radilo „vraťte a kupte znovu“. includeReturned = i s ním (Moje nákupy potřebují jeho cenu, aby ji odečetly
   // z výdajů; části-dobropisy si vynechají samy)
-  giftVoucherLine: /dárkov|darčekov|ajándék|gift/i, // Řádek objednávky s dárkovým šekem (stejný vzor jako matchVoucherUses)
+  giftVoucherLine: /dárkov|darčekov|ajándék|gift/i, // Řádek objednávky s dárkovým šekem (i párování poukazů – matchVoucherUses)
   parseOrderPurchases(detail, domainKey, { includeReturned = false, returnDays = this.purchaseReturnDays } = {}) {
     const origin = this.domains[domainKey]?.origin;
     const result = [];
@@ -2003,7 +2594,7 @@ const AlzaCore = {
       const text = String(item?.pricePerItem || "");
       const price = this.parsePositivePrice(text);
       const count = Number(item?.count) || 1;
-      return price ? { negative: /^\s*[-−]/.test(text), total: price * count } : null;
+      return price ? { negative: this.startsWithMinus(text), total: price * count } : null;
     };
     parts.forEach((part) => {
       const boughtAt = Date.parse(part?.created || detail?.created);
@@ -2011,20 +2602,12 @@ const AlzaCore = {
       (Array.isArray(part?.items) ? part.items : []).forEach((item) => {
         // Jen zboží: služby (doprava) a poukazy (sleva na dopravné, záporná cena) adresu produktu nemají
         const priceText = String(item?.pricePerItem || "");
-        const price = /^\s*[-−]/.test(priceText) ? null : this.parsePositivePrice(priceText);
-        const id = Number(item?.commodityId);
-        if (!price || !Number.isInteger(id) || id <= 0 || dropped(item) || !item?.commodityUrl) return;
-        let url = null;
-        try {
-          const link = new URL(String(item.commodityUrl), origin);
-          if (this.isAlzaUrl(link.href) && this.getProductId(link.pathname + link.search) === String(id)) {
-            // Skupina variant („…?dq=123“) – číslo produktu je jen v parametru, ten musí zůstat
-            url = this.getProductId(link.pathname) === String(id) ? link.origin + link.pathname : `${link.origin}${link.pathname}?dq=${id}`;
-          }
-        } catch {
-          // Poškozená adresa – položka se přeskočí
-        }
+        const price = this.startsWithMinus(priceText) ? null : this.parsePositivePrice(priceText);
+        if (!price || dropped(item)) return;
+        // Adresa musí sedět s číslem zboží (getOrderItemUrl – i skupina variant „…?dq=123“)
+        const url = this.getOrderItemUrl(item, origin);
         if (!url) return;
+        const id = Number(item.commodityId);
         result.push({
           key: `${domainKey}_${id}`,
           url,
@@ -2177,7 +2760,9 @@ const AlzaCore = {
         return;
       }
       if (order.items.length === 0) return; // Jen služby (dárkový poukaz, doprava…)
-      orders[order.id] = [order.t, order.total];
+      // Místo doručení (třetí položka) zjistil detail objednávky – archiv ho nemá, zůstává
+      const place = Array.isArray(orders[order.id]) && typeof orders[order.id][2] === "string" ? [orders[order.id][2]] : [];
+      orders[order.id] = [order.t, order.total, ...place];
       order.items.forEach((item) => {
         const product = owned[item.key] && typeof owned[item.key] === "object" ? owned[item.key] : { url: item.url, domain: domainKey, buys: [] };
         if (!Array.isArray(product.buys)) product.buys = [];
@@ -2528,9 +3113,11 @@ const AlzaCore = {
 
   // Trezor slevových kódů: zapíše / odebere kód produktu podle záznamu ceny (discount.code). since = kdy jsme
   // kód poprvé viděli (při změně kódu znovu), seenAt = poslední uložení (posun jen o méně než
-  // registrySeenRefreshMs se nezapisuje). Kódy neviděné codeSeenDays se mažou. Vrací true, když se trezor změnil
-  updateCodeRegistry(registry, productKey, record, url, domain, now = Date.now()) {
-    let changed = this.pruneRegistry(registry, this.codeSeenDays, now);
+  // registrySeenRefreshMs se nezapisuje). Kódy neviděné codeSeenDays se mažou. Vrací true, když se trezor změnil.
+  // prune = false: úklid starých kódů už udělal volající jednou za celou dávku (pruneRegistry s codeSeenDays) –
+  // průchod celým trezorem u každého produktu dávky je zbytečný
+  updateCodeRegistry(registry, productKey, record, url, domain, now = Date.now(), { prune = true } = {}) {
+    let changed = prune ? this.pruneRegistry(registry, this.codeSeenDays, now) : false;
     const discount = record?.discount;
     const code = discount && typeof discount === "object" && typeof discount.code === "string" ? discount.code : null;
     const previous = registry[productKey];
@@ -2591,9 +3178,10 @@ const AlzaCore = {
   // zmizí, záznam zůstane (nákup se k němu přiřadí i po konci akce) – smaže se po cashbackSeenDays.
   // refund = o kolik vrátí výrobce (cena k zaplacení − cena po cashbacku; u € i s centy). since = začátek akce:
   // při jiné stránce akce nebo jiném názvu (nová akce) znovu – nákup před ní k ní nepatří (getPurchaseCashback).
-  // Vrací true, když se přehled změnil (jen posun seenAt o méně než registrySeenRefreshMs ne)
-  updateCashbackRegistry(registry, productKey, record, domain, now = Date.now()) {
-    const changed = this.pruneRegistry(registry, this.cashbackSeenDays, now);
+  // Vrací true, když se přehled změnil (jen posun seenAt o méně než registrySeenRefreshMs ne). prune = false: úklid
+  // udělal volající jednou za dávku (pruneRegistry s cashbackSeenDays) – jako updateCodeRegistry
+  updateCashbackRegistry(registry, productKey, record, domain, now = Date.now(), { prune = true } = {}) {
+    const changed = prune ? this.pruneRegistry(registry, this.cashbackSeenDays, now) : false;
     const cashback = record?.cashback;
     if (!cashback || typeof cashback !== "object" || !(cashback.price > 0)) return changed;
     const terms = this.resolveCashbackTerms(cashback.terms, domain);
@@ -2885,6 +3473,72 @@ const AlzaCore = {
     result.high.amount = Math.round(result.high.amount * 100) / 100;
     result.good.amount = Math.round(result.good.amount * 100) / 100;
     return result;
+  },
+
+  // Výdaje z částek objednávek se zbožím (včetně dopravy, bez zrušených) – každá Alza ve své měně. Vrácené zboží se
+  // odečte (cena kusu × kusy u nákupů ve stavu „vráceno“; známe jen u objednávek s načteným detailem). Společné pro
+  // Moje nákupy a přehled roku, ať ukazují stejná čísla. orders = storageKeys.ownedOrders, rows = [{ product, buy }],
+  // inPeriod(čas) omezí součet na období, groupOf(čas) určí skupinu (výchozí rok; u grafu měsíců číslo měsíce).
+  // [{ year (skupina), domain, count, total (už bez vráceného), returned }]
+  getOwnedSpending(orders, rows, inPeriod = () => true, groupOf = (time) => new Date(time).getFullYear()) {
+    const isObject = (value) => this.isPlainObject(value);
+    const groups = new Map(); // "skupina|doména" → záznam
+    const entryOf = (time, domain) => {
+      const year = groupOf(time);
+      if (!groups.has(`${year}|${domain}`)) groups.set(`${year}|${domain}`, { year, domain, count: 0, total: 0, returned: 0 });
+      return groups.get(`${year}|${domain}`);
+    };
+    Object.entries(isObject(orders) ? orders : {}).forEach(([domain, list]) => {
+      if (!this.isKnownDomain(domain) || !isObject(list)) return;
+      Object.values(list).forEach((order) => {
+        const [time, total] = Array.isArray(order) ? order : [];
+        if (!Number.isFinite(time) || !inPeriod(time)) return;
+        const entry = entryOf(time, domain);
+        entry.count++;
+        entry.total += Number(total) || 0;
+      });
+    });
+    (Array.isArray(rows) ? rows : []).forEach(({ product, buy }) => {
+      if (buy?.ret && buy.p > 0 && inPeriod(buy.t) && groups.has(`${groupOf(buy.t)}|${product?.domain}`)) entryOf(buy.t, product.domain).returned += buy.p * (buy.n || 1);
+    });
+    return [...groups.values()].map((entry) => ({ ...entry, returned: Math.min(entry.returned, entry.total), total: Math.max(0, entry.total - entry.returned) }));
+  },
+
+  // Místo doručení z detailu objednávky (název způsobu doručení první části se zbožím – výdejní místo, AlzaBox, kurýr);
+  // "" = Alza ho neuvádí
+  getOrderPlace(detail, domainKey) {
+    const parts = this.getOrderGoodsParts(detail, domainKey);
+    return parts.map((part) => String(part?.deliveryName || "").replace(/\s+/g, " ").trim().slice(0, 120)).find(Boolean) || "";
+  },
+
+  // Částka rozpočtu zadaná rukou → celé číslo, nebo null (neplatná). Tečka i čárka může být oddělovač tisíců (skupiny
+  // po třech číslicích) i desetinná čárka / tečka: „1 500“, „1.500“, „1.500,50“, „1,500.50“, „1500 Kč“
+  parseBudgetAmount(text) {
+    let value = String(text ?? "").replace(/[^\d.,]/g, ""); // Mezery, nezlomitelné mezery i „Kč“ pryč
+    if (!/\d/.test(value)) return null;
+    const last = Math.max(value.lastIndexOf("."), value.lastIndexOf(","));
+    // Poslední oddělovač je desetinný, pokud za ním nejsou právě tři číslice (nebo jsou použité oba druhy)
+    const decimal = last >= 0 && (value.length - last - 1 !== 3 || (value.includes(".") && value.includes(",")));
+    value = decimal ? value.slice(0, last).replace(/[.,]/g, "") + "." + value.slice(last + 1).replace(/[.,]/g, "") : value.replace(/[.,]/g, "");
+    const amount = Math.round(Number(value));
+    return Number.isFinite(amount) && amount > 0 && amount <= 100000000 ? amount : null;
+  },
+
+  // Upoutávka na AllyZap Extra v popupu (jen s vypnutým Extra): ne u nové instalace (graceDays – průvodce Extra právě
+  // nabídl), po „Teď ne“ na snoozeDays, a jen se skutečným číslem – letošní úspora od minSaved, jinak aspoň minOrders
+  // objednávek. Prázdná data = žádná upoutávka
+  extraTeaser: { graceDays: 14, snoozeDays: 60, minOrders: 5, minSaved: { "Kč": 200, "€": 8, "Ft": 3000 } },
+  // → null | { kind: "saved" | "orders", value }
+  getExtraTeaser({ state = {}, stats = null, currency, now = Date.now() }) {
+    const rules = this.extraTeaser;
+    // Letošní přehled roku už viděný (year.js zapisuje extraState.yearSeen) – upoutávka splnila účel
+    if (!stats || Number(state.yearSeen) === new Date(now).getFullYear()) return null;
+    if (Number(state.installedAt) > 0 && now - state.installedAt < rules.graceDays * this.dayMs) return null;
+    if (Number(state.teaserUntil) > now) return null;
+    const minSaved = rules.minSaved[currency];
+    if (minSaved && stats.saved?.total >= minSaved) return { kind: "saved", value: Math.round(stats.saved.total * 100) / 100 };
+    if (stats.orders >= rules.minOrders) return { kind: "orders", value: stats.orders };
+    return null;
   },
 
   // Výdaje v kalendářním měsíci (now) na doméně z přehledu objednávek Mých nákupů (storageKeys.ownedOrders):
@@ -3530,13 +4184,6 @@ const AlzaCore = {
     return result;
   },
 
-  // První částka nebo procento z textu → { kind, value, domain? } nebo null
-  parseVoucherAmount(text) {
-    const [amount] = this.scanVoucherAmounts(text);
-    if (!amount) return null;
-    return amount.kind === "percent" ? { kind: "percent", value: amount.value } : { kind: "amount", value: amount.value, ...(amount.domain && { domain: amount.domain }) };
-  },
-
   // Slova před částkou, podle kterých se pozná, co částka znamená (cs, sk, hu, en): min = minimální hodnota objednávky,
   // minPhrase = totéž i se slovem o poukazu za ním („minimální hodnota objednávky pro uplatnění slevy“),
   // cap = strop slevy nebo DPH, order = částka objednávky, strong / weak = hodnota poukazu
@@ -3569,7 +4216,8 @@ const AlzaCore = {
     return strong >= 0 || last(words.weak) >= 0 ? "named" : "value";
   },
 
-  // Částky řádku s rolí (getVoucherAmountRole): [{ …scanVoucherAmounts, role }]
+  // Částky řádku s rolí (getVoucherAmountRole): [{ …scanVoucherAmounts, role, coded }] – coded = věta před částkou
+  // jmenuje kód nebo poukaz („slevový kód v hodnotě 100 Kč“), ne jen slevu („členství se slevou 20 %“)
   classifyVoucherAmounts(line) {
     const text = String(line || "");
     let from = 0;
@@ -3581,7 +4229,7 @@ const AlzaCore = {
       if (sentence >= 0) before = before.slice(sentence);
       let role = this.getVoucherAmountRole(before.toLowerCase());
       if (role !== "min" && amount.kind === "amount" && this.voucherMinAfter.test(text.slice(amount.end, amount.end + 20))) role = "min";
-      return { ...amount, role };
+      return { ...amount, role, coded: before.search(this.voucherCodeLabel) >= 0 };
     });
   },
 
@@ -3616,7 +4264,7 @@ const AlzaCore = {
   // Kód: slovo z velkých písmen a číslic za popiskem (kód, poukaz, kupon…) na kterémkoli řádku, případně samotné na
   // řádku pod ním; bez popisku jen když je takové slovo (aspoň 6 znaků) v textu jediné – část názvu zboží kódem není.
   // Hodnota: za popiskem (Výše slevy:, Hodnota:), jinak jediná částka, která není minimem objednávky, stropem slevy
-  // ani částkou objednávky. Platnost: jen z řádku o platnosti, ne datum objednávky
+  // ani částkou objednávky (při víc částkách ta z věty o kódu nebo poukazu). Platnost: jen z řádku o platnosti, ne datum objednávky
   parseVoucherText(text, now = Date.now()) {
     const lines = String(text || "")
       .slice(0, this.voucherTextLimit)
@@ -3684,8 +4332,13 @@ const AlzaCore = {
     if (!amount) {
       const all = amounts.flat().filter(isValue);
       const named = all.filter(({ role }) => role === "named");
+      const single = (pool) => new Set(pool.map(({ kind, value, domain }) => `${kind}|${value}|${domain}`)).size === 1;
+      // Víc různých pojmenovaných částek: rozhodne věta, která jmenuje kód nebo poukaz („slevový kód v hodnotě 100 Kč“
+      // vedle „členství se slevou 20 %“); když ani tak není jediná, hodnota zůstane prázdná
+      const coded = named.filter((found) => found.coded);
       const pool = named.length > 0 ? named : all;
-      if (new Set(pool.map(({ kind, value, domain }) => `${kind}|${value}|${domain}`)).size === 1) amount = pool[0];
+      if (single(pool)) amount = pool[0];
+      else if (single(coded)) amount = coded[0];
     }
     const min = amounts.flat().find(({ role, kind }) => role === "min" && kind === "amount");
 
@@ -3803,7 +4456,6 @@ const AlzaCore = {
   // shodnou částkou a jen když je takový kandidát jediný. → [{ id, usedAt, usedOrder }] v pořadí poukazů
   voucherClockToleranceMs: 15 * 60 * 1000,
   voucherItemLine: /k\s+polo[žz]|tételhez|termékhez|(?:to|for) item/i, // cs / sk podle skutečných objednávek, hu / en odhadem
-  voucherGiftLine: /dárkov|darčekov|ajándék|gift/i,
   matchVoucherUses(vouchers, domainKey, { created, orderNumber = null, lines = [] }) {
     if (!Number.isFinite(created)) return [];
     const tolerance = this.getPriceTolerance(domainKey);
@@ -3825,7 +4477,7 @@ const AlzaCore = {
       used.add(id);
     });
     free
-      .filter((line) => this.voucherGiftLine.test(String(line?.name || "")))
+      .filter((line) => this.giftVoucherLine.test(String(line?.name || "")))
       .forEach((line) => {
         const higher = candidates.filter(([id, voucher]) => !used.has(id) && voucher.kind !== "percent" && voucher.value > line.amount + tolerance);
         if (higher.length === 1) used.add(higher[0][0]);
@@ -3940,9 +4592,9 @@ const AlzaCore = {
     return result;
   },
 
-  formatSuspiciousPrice(lang, { type, price, reason, reference }, domainKey) {
+  formatSuspiciousPrice(lang, { type, price, reason, reference }, domainKey, vatRate = null) {
     const key = reason === "gap" ? "suspiciousGap" : "suspiciousJump";
-    return this.translate(lang, key, this.translate(lang, `type_${type}`), this.formatPrice(price, domainKey), this.formatPrice(reference, domainKey));
+    return this.translate(lang, key, this.translate(lang, `type_${type}`), this.formatPrice(price, domainKey, vatRate), this.formatPrice(reference, domainKey, vatRate));
   },
 
   // Cílová cena se ohlásí jednou při poklesu na ni nebo pod ni. Znovu až poté, co cena vystoupá nad
@@ -4015,6 +4667,9 @@ const AlzaCore = {
       if (lowest === null) return;
       if (!best || lowest < best.value || (lowest === best.value && end > best.at)) best = { value: lowest, at: end };
     });
+    // Konec okna po posledním potvrzení: cenu známe ještě priceGapDays (getEntryEnd open), pak už ne – produkt
+    // naposledy viděný před 20 dny nemá 30 známých dní
+    unknown += Math.max(0, now - Math.max(this.getEntryEnd(entries, entries.length - 1, true), from));
 
     if (!best) return null;
     const start = Math.max(entries[0].t, from);
@@ -4103,6 +4758,13 @@ const AlzaCore = {
   //   level: lowest = nejnižší za sledované období, good = pod obvyklou, usual, high = nad obvyklou
   //   sales = kolikrát byl produkt levnější než obvykle a kolik dní to v průměru trvalo
   getPriceVerdict(entries, current, now = Date.now()) {
+    return this.getPriceAnalysis(entries, current, now)?.verdict ?? null;
+  },
+
+  // Hodnocení ceny (getPriceVerdict) i s podklady pro rytmus akcí (getSaleCycle): { verdict, cheap = hranice akce,
+  // runs = akce z getSaleRuns }, null = málo historie. Kdo potřebuje obojí, spočítá úseky a akce jednou a výsledek
+  // předá getSaleCycle (analysis)
+  getPriceAnalysis(entries, current, now = Date.now()) {
     if (typeof current !== "number") return null;
     const segments = this.getPriceSegments(entries, this.typicalWindowDays, now);
     if (segments.length === 0) return null;
@@ -4115,13 +4777,14 @@ const AlzaCore = {
     const cheap = typical * (1 - tolerance);
     const lowest = Math.min(...segments.map((segment) => segment.value));
 
-    const sales = this.getSaleRuns(segments, cheap).map((sale) => sale.duration);
+    const runs = this.getSaleRuns(segments, cheap);
+    const sales = runs.map((sale) => sale.duration);
 
     let level = "usual";
     if (current < cheap) level = current <= lowest ? "lowest" : "good";
     else if (current > typical * (1 + tolerance)) level = "high";
 
-    return {
+    const verdict = {
       level,
       typical,
       lowest,
@@ -4132,6 +4795,7 @@ const AlzaCore = {
         days: sales.length > 0 ? sales.reduce((sum, duration) => sum + duration, 0) / sales.length / this.dayMs : 0,
       },
     };
+    return { verdict, cheap, runs };
   },
 
   // Akce = souvislý úsek prodejní ceny pod hranicí cheap (přerušený výpadkem prodeje se počítá zvlášť). Krátká díra
@@ -4161,14 +4825,12 @@ const AlzaCore = {
   // se známým začátkem (akce, která běžela už na začátku historie, se do rytmu nepočítá).
   // { count, interval, duration, depth, regular, onSale, lastStart, nextAt, wait }
   //   interval / duration ve dnech, depth = podíl pod obvyklou cenou (0,15 = −15 %),
-  //   nextAt = kdy se čeká další akce (jen bez běžící akce a při pravidelném rytmu), wait = vyplatí se počkat
-  getSaleCycle(entries, current, now = Date.now()) {
-    const verdict = this.getPriceVerdict(entries, current, now);
-    if (!verdict) return null;
-    const segments = this.getPriceSegments(entries, this.typicalWindowDays, now);
-    const cheap = verdict.typical * (1 - this.verdictTolerancePercent / 100);
-
-    const sales = this.getSaleRuns(segments, cheap);
+  //   nextAt = kdy se čeká další akce (jen bez běžící akce a při pravidelném rytmu), wait = vyplatí se počkat.
+  // analysis = už spočítaný getPriceAnalysis se stejnými entries, current a now (i null) – bez něj se spočítá
+  getSaleCycle(entries, current, now = Date.now(), analysis = undefined) {
+    const parts = analysis === undefined ? this.getPriceAnalysis(entries, current, now) : analysis;
+    if (!parts) return null;
+    const { verdict, cheap, runs: sales } = parts;
     const started = sales.filter((sale) => !sale.openStart);
     if (started.length < this.saleCycleMinSales) return null;
 
@@ -4233,17 +4895,33 @@ const AlzaCore = {
   // Starší záznamy mohou mít dostupnost jako text (např. "Na cestě 1 ks") – překlasifikovat
   // a sloučit sousední záznamy, které se tím stanou shodnými (uloží se při dalším zápisu)
   normalizeHistory(entries, lang) {
-    const result = [];
     // Poškozený záznam (null, bez cen) nesmí shodit celý produkt
-    (Array.isArray(entries) ? entries : []).filter((entry) => entry && typeof entry === "object").forEach((entry) => {
+    const valid = (Array.isArray(entries) ? entries : []).filter((entry) => entry && typeof entry === "object");
+    valid.forEach((entry) => {
       entry.p = entry.p && typeof entry.p === "object" ? entry.p : {};
       entry.a = this.classifyAvailability(entry.a, lang);
+    });
+    // Záznam se změnou názvu zůstává samostatný; stejně tak záznam po díře ve sledování (mergeSameEntries)
+    return this.mergeSameEntries(valid);
+  },
+
+  // Sloučí sousední záznamy historie se stejnými cenami a dostupností do prvního (s = pozdější z potvrzení) – jediné
+  // pravidlo pro všechna slučování. Nikdy přes díru ve sledování (isHistoryGap): stejná cena po dlouhé pauze není
+  // souvislé sledování. names = záznam se změnou názvu (n) zůstává samostatný (uložená historie; zobrazení změn
+  // cen ho slučuje), looseAvailability = neznámá dostupnost (null) se shoduje s kteroukoli a doplní se (opravy
+  // historie), copy = vrací kopie záznamů (zobrazení – uložená historie se nemění), jinak mění záznamy entries.
+  // Vrací nové pole
+  mergeSameEntries(entries, { names = true, looseAvailability = false, copy = false } = {}) {
+    const result = [];
+    entries.forEach((entry) => {
       const prev = result[result.length - 1];
-      // Záznam se změnou názvu zůstává samostatný; stejně tak záznam po díře ve sledování (isHistoryGap)
-      if (prev && !entry.n && prev.a === entry.a && this.isSamePriceMap(prev.p, entry.p) && !this.isHistoryGap(prev, entry.t)) {
-        prev.s = entry.s;
+      const sameAvailability = looseAvailability ? (prev?.a ?? entry.a) === (entry.a ?? prev?.a) : prev?.a === entry.a;
+      if (prev && !(names && entry.n) && sameAvailability && this.isSamePriceMap(prev.p, entry.p) && !this.isHistoryGap(prev, entry.t)) {
+        // Pozdější potvrzení vyhrává (ne prostě to další – starší data mají i záznamy s kratším s); bez čísla beze změny
+        if (typeof entry.s === "number" && !(prev.s >= entry.s)) prev.s = entry.s;
+        if (looseAvailability) prev.a ??= entry.a;
       } else {
-        result.push(entry);
+        result.push(copy ? { ...entry } : entry);
       }
     });
     return result;
@@ -4340,6 +5018,38 @@ const AlzaCore = {
   listingCouponTypes: { scrappage: "scrappage", applus: "applus", discountcode: "discount", discountcoupon: "discount", discountcouponpaywall: "discount" },
   listingMainTypes: ["original", "special", "blackfriday", "benefit", "b2b"], // Z cenového boxu – výpis je ukazuje vždy
 
+  // Filtr „Typ ceny“ ve výpisu (issue #7) – jen podle toho, co Alza na dlaždici ukazuje: třídy cenového boxu
+  // (ads-pb--benefit = sleva cenové hladiny účtu „Benefit Sleva -X %“, ads-pb--discount = s přeškrtnutou cenou)
+  // a kupóny pod názvem (coupon-block--…). Pořadí = pořadí zaškrtávátek
+  listingPriceTypes: ["benefit", "bomb", "super", "discount", "blackfriday", "alzaplus", "code", "cashback"],
+
+  // Typy ceny dlaždice: classes = třídy cenového boxu, couponNames = přípony tříd kupónů (coupon-block--applus → applus).
+  // Cenu s AlzaPlus+ Alza ukazuje místo slevy cenové hladiny (box ads-pb--alza-plus ads-pb--basic) – „Moje sleva“
+  // u ní poznat nejde
+  getListingPriceTypes(classes, couponNames) {
+    const box = new Set(classes || []);
+    const coupons = new Set(couponNames || []);
+    const found = {
+      benefit: box.has("ads-pb--benefit"),
+      bomb: box.has("ads-pb--price-bomb"),
+      super: box.has("ads-pb--super-price"),
+      discount: box.has("ads-pb--discount") && !box.has("ads-pb--benefit"), // „Zlevněno“; Benefit s přeškrtnutou je Moje sleva
+      blackfriday: box.has("ads-pb--black-friday") || box.has("price-box--black-friday"),
+      alzaplus: box.has("ads-pb--alza-plus") || coupons.has("applus"),
+      code: box.has("ads-pb--code") || this.discountPromoTypes.some((type) => coupons.has(type)),
+      cashback: coupons.has("cashback"),
+    };
+    return this.listingPriceTypes.filter((type) => found[type]);
+  },
+
+  // Sleva v % z „Ušetříte N,-“ (Super cena, Cenová bomba – Alza procento neukazuje) proti ceně před slevou
+  // (cena + úspora). null = údaj nedává smysl
+  getSavePercent(price, saved) {
+    if (!(price > 0) || !(saved > 0)) return null;
+    const percent = Math.round((saved / (price + saved)) * 100);
+    return percent >= 1 && percent <= 99 ? percent : null;
+  },
+
   extractPricesFromListingItem(item) {
     const priceOf = (element) => {
       const price = element ? this.parsePrice(element.textContent) : NaN;
@@ -4349,10 +5059,20 @@ const AlzaCore = {
     const primary = priceOf(item.querySelector(selectors.primaryPrice));
     const original = priceOf(item.querySelector(selectors.comparePrice));
     const header = this.getSpecialPriceText(item.querySelector(selectors.priceHeader)).trim();
-    const { isBlackFriday, isNormal: isNormalBox } = this.classifyPriceBox(item.querySelector(selectors.box));
+    const box = item.querySelector(selectors.box);
+    const { isBlackFriday, isNormal: isNormalBox } = this.classifyPriceBox(box);
 
     let main = {};
-    if (isBlackFriday) main = { blackfriday: primary };
+    let fallbackOriginal = null;
+    // Box se slevovým kódem (karusely na homepage a detailu: „Slevový kód -25 %“, „69 990,-“, „Bez kódu 93 320,-“):
+    // hlavní cena je cena s kódem, nepřeškrtnutá „Bez kódu“ cena bez něj – jako na detailu kód + původní (akční,
+    // je-li pod přeškrtnutou). Jako akční cena by se v historii střídala s cenami z detailu při každé kontrole
+    if (box?.classList?.contains("ads-pb--code")) {
+      const withoutCode = priceOf(item.querySelector(selectors.nonMemberPrice));
+      main = { discount: primary };
+      if (withoutCode !== null && original && withoutCode < original) main.special = withoutCode;
+      else fallbackOriginal = withoutCode;
+    } else if (isBlackFriday) main = { blackfriday: primary };
     else if (header) main = this.processSpecialPrice(primary, header, null, null);
     else if (isNormalBox && primary !== null && !original) main = { original: primary };
     // Hlavní cena pod přeškrtnutou bez nadpisu akce – jako na detailu (extractPricesFromDocument)
@@ -4366,12 +5086,12 @@ const AlzaCore = {
       if (type && price !== null) coupons[type] = price;
     });
 
-    return this.cleanPriceObject({ original, ...main, ...coupons });
+    return this.cleanPriceObject({ original: original ?? fallbackOriginal, ...main, ...coupons });
   },
 
   // Ceny dlaždice pro filtr slev (ne do historie – typy cen se tam nemění): členovi AlzaPlus+ ukazuje Alza jeho cenu
   // jako hlavní ("-14 % S ALZAPLUS+") a cenu pro všechny jako "Bez členství: 499,-". Pro filtr typy jako u nečlena
-  // (applus + original) – jinak by „Jen s kupónem“ i „Sleva aspoň X %“ členovi právě tyto produkty skryly
+  // (applus + original) – jinak by „Sleva aspoň X %“ členovi právě tyto produkty skryly
   getListingFilterPrices(item, prices = this.extractPricesFromListingItem(item)) {
     const header = this.getSpecialPriceText(item.querySelector(this.listingSelectors.priceHeader));
     if (!/alza\s*plus/.test(header) || typeof prices.special !== "number") return prices;
@@ -4393,8 +5113,9 @@ const AlzaCore = {
   },
 
   // Stránka bez znaku DPH (homepage – patičky boxů prázdné): ceny s DPH, když se aspoň jeden produkt shoduje
-  // s nedávno uloženou cenou (ta je vždy s DPH); bez DPH, když aspoň jeden vychází na uloženou cenu po
-  // odečtení základní sazby. Jediný náznak cen bez DPH rozhoduje – raději neuložit nic.
+  // s nedávno uloženou cenou (ta je vždy s DPH); bez DPH, když žádný nesedí přesně a aspoň jeden vychází na uloženou
+  // cenu po odečtení základní sazby. Přesná shoda vyhrává: volba bez DPH platí pro celý účet, takže přesně sedící
+  // cena ji vylučuje – produkt zlevněný shodou zhruba o poměr DPH by jinak přehlasoval libovolný počet shod.
   // pairs = [{ prices: { typ: cena } z boxu, entries: historie produktu }]; true / false / null = nejde poznat
   getVatFromKnownPrices(pairs, domainKey, now = Date.now()) {
     const rate = 1 + (this.domains[domainKey]?.vatRate || 0) / 100;
@@ -4411,8 +5132,8 @@ const AlzaCore = {
       // Tolerance zaokrouhlení DPH: krok měny (Kč a Ft celé, € centy), ne 1 € – jinak by běžná změna ceny vypadala jako cena bez DPH
       else if (types.every((type) => Math.abs(prices[type] * rate - last.p[type]) <= Math.max(step, last.p[type] * 0.002))) withoutVat++;
     });
-    if (withoutVat > 0) return false;
-    return withVat > 0 ? true : null;
+    if (withVat > 0) return true;
+    return withoutVat > 0 ? false : null;
   },
 
   // Platné ověření DPH z jiné stránky (storageKeys.vatCheck) – true / false / null = žádné nebo staré
@@ -4468,12 +5189,17 @@ const AlzaCore = {
   },
 
   quantityTierFixedAt: Date.UTC(2026, 10, 9), // Vydání 2026.11.9 – výpis už cenu „od …“ jako cenu produktu neukládá
+  // Oprava čtení anglické Alzy (čárka tisíců – parsePrice) vyšla ve vydání 2026.12.3 (3. 12.). Obchody ji schválí
+  // a prohlížeče stáhnou s odstupem, proto hranice až 10. 12. (místní čas): data uložená od ní četl už opravený
+  // parsePrice a tisíciny se v nich neopravují (repairThousandsHistory / Record)
+  thousandsFixedAt: new Date(2026, 11, 10).getTime(),
 
   // Oprava historie po chybě do 2026.11.8.10: výpis kategorie u produktů s množstevní slevou ukazuje „od 76,-“
   // (cena kusu v nejvyšším stupni) a ta se ukládala jako cena produktu. Smaže záznamy, jejichž cena z cenového
   // boxu (listingMainTypes) je cena nejvyššího stupně (pod cenou 1 ks) a které nemají cenu, jakou výpis neukazuje
   // (cashback… = záznam z detailu); kód nebo AlzaPlus+ shodou rovný stupni záznam nesmaže. Sousední záznamy se
-  // stejnými cenami sloučí – jen se stejnou dostupností a bez změny názvu. Vrací počet smazaných.
+  // stejnými cenami sloučí – jen se stejnou dostupností, bez změny názvu a ne přes díru ve sledování
+  // (mergeSameEntries). Vrací počet smazaných.
   // Jen záznamy ve tvaru, jaký chyba zapisovala (jediná cena z boxu, žádná přeškrtnutá), a jen z doby před
   // opravou (quantityTierFixedAt) – pozdější záznam se stejnou cenou je skutečná akce, ne chyba čtení
   removeQuantityTierEntries(entries, quantityTiers) {
@@ -4491,20 +5217,35 @@ const AlzaCore = {
       return !(beforeFix && fromListing && main.length === 1 && main[0] === tierPrice);
     });
     if (kept.length === before) return 0;
-    const same = (a, b) =>
-      JSON.stringify(Object.entries(a.p).sort()) === JSON.stringify(Object.entries(b.p).sort()) &&
-      (a.a ?? b.a) === (b.a ?? a.a) &&
-      !b.n;
-    const merged = [];
-    kept.forEach((entry) => {
-      const previous = merged[merged.length - 1];
-      if (previous && same(previous, entry)) {
-        previous.s = Math.max(previous.s, entry.s);
-        previous.a ??= entry.a;
-      } else merged.push(entry);
-    });
-    entries.splice(0, entries.length, ...merged);
+    entries.splice(0, entries.length, ...this.mergeSameEntries(kept, { looseAvailability: true }));
     return before - kept.length;
+  },
+
+  // Oprava historie po chybě do 2026.12.5: box se slevovým kódem v karuselech (homepage, detail) se četl jako akční
+  // cena bez původní ceny (extractPricesFromListingItem) – záznam { special: X } se pak střídal se záznamy z detailu
+  // (kód X + původní…). Smaže záznamy s jedinou cenou, akční X, když nejbližší jiný záznam před nebo za nimi má
+  // cenu s kódem X (skutečná akční cena by na detailu měla i přeškrtnutou). Záznam se změnou názvu zůstane.
+  // Sousední záznamy se stejnými cenami a dostupností pak sloučí (ne přes díru ve sledování). Vrací počet smazaných
+  removeListingCodeEntries(entries) {
+    if (!Array.isArray(entries)) return 0;
+    const codeOnly = (entry) => {
+      const prices = Object.entries(entry?.p || {}).filter(([, value]) => typeof value === "number");
+      return prices.length === 1 && prices[0][0] === "special" && !entry.n ? prices[0][1] : null;
+    };
+    const neighbour = (index, step) => {
+      for (let i = index + step; i >= 0 && i < entries.length; i += step) {
+        if (codeOnly(entries[i]) === null) return entries[i];
+      }
+      return null;
+    };
+    const kept = entries.filter((entry, index) => {
+      const price = codeOnly(entry);
+      return price === null || ![neighbour(index, -1), neighbour(index, 1)].some((other) => other?.p?.discount === price);
+    });
+    const removed = entries.length - kept.length;
+    if (removed === 0) return 0;
+    entries.splice(0, entries.length, ...this.mergeSameEntries(kept, { looseAvailability: true }));
+    return removed;
   },
 
   // Nejvýš historyMaxEntries nejnovějších záznamů (mění entries). Zahozením nejstarších se nesmí ztratit
@@ -4528,14 +5269,14 @@ const AlzaCore = {
     return this.trimHistory([...byTime.values()].sort((a, b) => a.t - b.t));
   },
 
-  // Cena za jednotku z výpisu Alzy: "3,50 Kč/ks" → { value: 3.5, decimals: 2, suffix: "Kč/ks", unit: "ks" };
-  // null = neznámý formát
+  // Cena za jednotku z výpisu Alzy: "3,50 Kč/ks" → { value: 3.5, decimals: 2, suffix: "Kč/ks", unit: "ks" }, anglicky
+  // "1,299.50 Kč/l" (čtení čísla readNumberParts); null = neznámý formát. Text je krátký – delší cizí se nečte celý
   parseUnitPrice(text) {
-    const match = String(text || "").replace(/\s+/g, " ").trim().match(/^(\d[\d ]*(?:[.,]\d+)?)\s*(\S*\s?\/\s*(\S.*))$/);
+    const match = this.clipProductName(text).match(/^(\d+(?: \d{3}(?!\d)|[.,]\d+)*)\s*(\S*\s?\/\s*(\S.*))$/);
     if (!match) return null;
-    const value = parseFloat(match[1].replace(/ /g, "").replace(",", "."));
+    const { value, decimals } = this.readNumberParts(match[1]);
     if (!(value > 0)) return null;
-    return { value, decimals: (match[1].split(/[.,]/)[1] || "").length, suffix: match[2], unit: match[3].trim().toLowerCase() };
+    return { value, decimals, suffix: match[2], unit: match[3].trim().toLowerCase() };
   },
 
   // Počet kusů v balení z popisku nebo názvu ("360 ks v balení", "(200 ks)", "70 kusů v balení").
@@ -4543,13 +5284,13 @@ const AlzaCore = {
   // počítá z ceny pro všechny – zaokrouhlenou na desetinná místa ceny za kus). null = nic nesedí
   getPackCount(texts, unitPrice, minPrice, maxPrice) {
     const step = 0.5 * 10 ** -unitPrice.decimals;
-    const pattern = /(\d+(?:[   ]\d{3})*)\s*(?:ks|kusů|kusy|kus|db)(?!\p{L})/giu;
+    // Údaj začíná jen na začátku čísla (ne uprostřed řady číslic nebo skupiny tisíců) – dlouhý text se projde jednou;
+    // anglicky "pcs" / "pc", tisíce i s čárkou ("1,000 pcs")
+    const pattern = /(?<!\d|\d[ \u00a0\u202f,])(\d+(?:[ \u00a0\u202f,]\d{3})*)\s*(?:ks|kusů|kusy|kus|db|pcs|pc)(?!\p{L})/giu;
     for (const text of texts) {
-      for (const match of String(text || "").matchAll(pattern)) {
+      for (const match of String(text || "").slice(0, this.parseTextMaxLength).matchAll(pattern)) {
         // "vel. 4 152 ks" – mezera může být oddělovač tisíců i konec předchozího čísla, zkusit obojí
-        const groups = match[1].split(/\D/);
-        for (const candidate of new Set([groups.join(""), groups.at(-1)])) {
-          const count = parseInt(candidate, 10);
+        for (const count of new Set([this.readNumber(match[1]), Number(match[1].split(/\D/).at(-1))])) {
           if (!(count > 0)) continue;
           const total = count * unitPrice.value;
           const tolerance = count * step + 1; // zaokrouhlení ceny za kus + celé koruny u ceny
@@ -4580,12 +5321,33 @@ const AlzaCore = {
     flash: /flash/iu,
     hardDisk: /^(pevný disk|merevlemez)$/iu, // Kapacita jen v názvu
     battery: /stanic|bat[eé]ri|töltőállomás|akkumul/iu, // Wh jen u nabíjecích stanic a baterií (ne elektrokola…)
+    powerBank: /power\s?bank/iu, // "Powerbanka", "Power Bank" (hu, en)
+    // Kapacita powerbanky v první části popisku (do první čárky – čárka mezi číslicemi je oddělovač tisíců):
+    // "Powerbanka - 10000 mAh s bezpečnější…", "Power Bank - kapacita 15 000 mAh, výstupy…"
+    powerBankCapacity: /^[^\d–-]{2,40}?\s[–-]\s(?:[^,]|,(?=\d))*?(?<![\p{L}\d.,])(\d{1,3}(?: \d{3})+|\d+(?:[.,]\d+)?)\s?mAh(?![\p{L}\d])/u,
+    nameMah: /(?<![\d.,])(\d{1,3}(?:[ .]\d{3})+|\d+)\s?mAh(?![\p{L}\d])/giu, // "AlzaPower Onyx Gen2 5000mAh", "16.000 mAh"
+    nameWh: /(?<![\d.,])(\d+(?:[.,]\d+)?)\s?Wh(?![\p{L}\d])/giu, // "Sandberg Startovací zdroj 420-98, 12V, 2000A, 37Wh"
+    // Popisek bez druhu zboží, rovnou kapacitou: "5200 mAh - Qi (1, generace), …" (Epico powerbanka pro Apple Watch)
+    leadingMah: /^(\d{1,3}(?: \d{3})+|\d+)\s?mAh\s[–-]\s/u,
+    // Powerbanka v Ah: "Powerbanka 1,5 Ah - …", v názvu i s napětím "BLACK+DECKER USB baterie 12V (1,5 Ah)"
+    ampereHours: /(?<![\d.,])(\d+(?:[.,]\d+)?)\s?Ah(?![\p{L}\d])/u,
+    voltage: /(?<![\d.,])(\d+(?:[.,]\d+)?)\s?V(?![\p{L}\d])/u,
+    set: /^(?:set|sada|szett|kit|bundle)$/iu, // "Set - obsahuje powerbanku (…) a nabíječku (…)"
+    // Kapacita powerbanky v závorce za ní: "powerbanku (Li-ion, 5 000 mAh (18 Wh, 3,6 V), …"
+    setPowerBank: /power\s?bank\p{L}*\s?\((?:[^()]|\([^()]*\))*?(?<![\p{L}\d.,])(\d{1,3}(?: \d{3})+|\d+)\s?mAh(?![\p{L}\d])/iu,
+    jumpStarter: /[sš]tartovac|jump\s?start|indító/iu, // Startovací zdroje – powerbanky se startováním auta
+    accumulator: /^(?:akumulátor|akkumulátor|accumulator|battery pack)$/iu, // Akumulátor k pumpě / nářadí, který je i powerbankou
   },
+  // Powerbanky (mAh) a nabíjecí stanice (Wh) jsou srovnatelné přes jmenovité napětí článku 3,6 V, ze kterého výrobci
+  // powerbanek mAh uvádějí ("5 000 mAh (18 Wh, 3,6 V)"); u jiných mAh (tužkové baterie 1,2 V, nářadí 18 V) neplatí
+  batteryVoltage: 3.6,
+  maxCellVoltage: 4.5, // Napětí nad tímto už není jeden článek (12 V, 18 V) – Ah se přepočítá přes Wh
 
   getListingParameter(name, description) {
     const patterns = this.parameterPatterns;
-    const text = String(description || "").replace(/\s+/g, " ").trim();
-    const number = (value) => parseFloat(String(value).replace(/\s/g, "").replace(",", "."));
+    const text = String(description || "").slice(0, this.parseTextMaxLength).replace(/\s+/g, " ").trim();
+    // Kapacita a výdrž: jediný oddělovač je desetinný ("3.84 TB"); tisíce u mAh a Wh řeší whole
+    const number = (value) => this.readNumber(value, { groups: false });
     // mAh a Wh: tečka / čárka před právě třemi číslicemi odděluje tisíce ("10.000 mAh"), jinak desetiny ("268.8 Wh")
     const whole = (value) => number(String(value ?? "").replace(/[.,](?=\d{3}$)/, ""));
     const storage = (type, amount, unit) => {
@@ -4595,28 +5357,178 @@ const AlzaCore = {
       return { quantity: perTerabyte ? gigabytes / 1000 : gigabytes, unit: perTerabyte ? "TB" : "GB", amount, amountUnit: unit.toUpperCase() };
     };
 
+    // energyWh: kapacita ve Wh pro srovnání powerbanek s nabíjecími stanicemi (getBatteryParameter)
+    const capacity = (amount, powerBank) => {
+      if (!(amount > 0)) return null;
+      const parameter = { quantity: amount / 1000, unit: "1000 mAh", amount, amountUnit: "mAh" };
+      return powerBank ? { ...parameter, energyWh: (amount * this.batteryVoltage) / 1000 } : parameter;
+    };
     const headline = text.match(patterns.headline);
     if (headline) {
       const [, type, value, unit] = headline;
       if (unit !== "mAh") return storage(type, number(value), unit);
-      const amount = whole(value);
       if (patterns.pack.test(text)) return null;
-      return amount > 0 ? { quantity: amount / 1000, unit: "1000 mAh", amount, amountUnit: "mAh" } : null;
+      return capacity(whole(value), patterns.powerBank.test(type));
     }
 
     const type = text.match(patterns.type)?.[1].trim();
+    const title = String(name || "").slice(0, this.parseTextMaxLength);
+    const mah = (value) => whole(String(value ?? "").replace(/[ .](?=\d{3})/g, ""));
+    const nameMah = () => [...title.matchAll(patterns.nameMah)].at(-1)?.[1];
+    const energy = (amount) => (amount > 0 ? { quantity: amount, unit: "Wh", amount, amountUnit: "Wh", energyWh: amount } : null);
+    // Powerbanka s kapacitou dál v popisku, jinak v názvu (vlastní značka Alzy: "AlzaPower Onyx Gen2 5000mAh"
+    // a popisek "Powerbanka - s podporou rychlonabíjení…" nebo bez pomlčky "Powerbanka 2xUSB-A (max 2A), …")
+    if (patterns.powerBank.test(type ?? text.match(/^\S+(?: \S+)?/)?.[0] ?? "")) {
+      if (patterns.pack.test(text) || patterns.pack.test(title)) return null;
+      const value = text.match(patterns.powerBankCapacity)?.[1] ?? nameMah();
+      if (value) return capacity(mah(value), true);
+      return this.getAmpereHourParameter(text, title);
+    }
+    // Popisek rovnou kapacitou ("5200 mAh - Qi…"), že jde o powerbanku, říká jen název
+    const leading = !type && patterns.powerBank.test(title) ? text.match(patterns.leadingMah) : null;
+    if (leading) return patterns.pack.test(title) ? null : capacity(mah(leading[1]), true);
     if (!type) return null;
+    // Sada s powerbankou (powerbanka + nabíječka, vak…): cena za celou sadu, v tooltipu poznámka (set)
+    if (patterns.set.test(type)) {
+      const value = text.match(patterns.setPowerBank)?.[1];
+      const parameter = value && !patterns.pack.test(title) ? capacity(mah(value), true) : null;
+      return parameter ? { ...parameter, set: true } : null;
+    }
+    // Startovací zdroj: kapacita v popisku nebo v názvu, v mAh ("Jump Starter, 16.000 mAh") nebo ve Wh ("12V, 2000A, 37Wh")
+    if (patterns.jumpStarter.test(type)) {
+      const value = text.match(patterns.powerBankCapacity)?.[1] ?? nameMah();
+      if (value) return capacity(mah(value), true);
+      return energy(whole(text.match(patterns.energy)?.[1] ?? [...title.matchAll(patterns.nameWh)].at(-1)?.[1]));
+    }
     const modules = text.match(patterns.modules);
     if (modules) return storage(type, number(modules[1]) * number(modules[2]), "GB");
-    if (patterns.battery.test(type)) {
-      const amount = whole(text.match(patterns.energy)?.[1]);
-      return amount > 0 ? { quantity: amount, unit: "Wh", amount, amountUnit: "Wh" } : null;
+    // Akumulátor, který je i powerbankou, s kapacitou v mAh při vyšším napětí ("Akumulátor - přenosná baterie
+    // a powerbanka k elektrickým pumpám…, kapacita 4 000 mAh…, autozásuvka 12 V") – přes Wh při nejvyšším napětí
+    // v popisku (výstup; vstup bývá nižší)
+    if (patterns.accumulator.test(type) && patterns.powerBank.test(text)) {
+      const value = [...text.matchAll(patterns.nameMah)][0]?.[1];
+      const voltages = [...text.matchAll(new RegExp(patterns.voltage, "gu"))].map((match) => number(match[1])).filter((volts) => volts > 0);
+      if (value) return this.getBatteryCapacity(mah(value), voltages.length ? Math.max(...voltages) : null);
     }
+    if (patterns.battery.test(type)) return energy(whole(text.match(patterns.energy)?.[1]));
     if (patterns.hardDisk.test(type)) {
       const capacity = [...String(name || "").matchAll(patterns.nameCapacity)].at(-1);
       return capacity ? storage(type, number(capacity[1]), capacity[2]) : null;
     }
     return null;
+  },
+
+  // Powerbanka s kapacitou v Ah (v popisku před pomlčkou nebo v názvu). Napětí nad napětím článku (nářadí 12 V,
+  // 18 V) se přepočte přes Wh na mAh při 3,6 V, ať jde srovnat s ostatními: 1,5 Ah při 12 V = 18 Wh = 5 000 mAh.
+  // Bez napětí (nebo napětí článku) je Ah jen jiný zápis mAh: 10 Ah = 10 000 mAh
+  getAmpereHourParameter(text, title) {
+    const patterns = this.parameterPatterns;
+    const number = (value) => this.readNumber(value, { groups: false });
+    const head = String(text || "").split(/\s[–-]\s/)[0];
+    const ampereHours = number((head.match(patterns.ampereHours) ?? title.match(patterns.ampereHours))?.[1]);
+    if (!(ampereHours > 0)) return null;
+    const voltage = number((title.match(patterns.voltage) ?? head.match(patterns.voltage))?.[1]);
+    return this.getBatteryCapacity(ampereHours * 1000, voltage, { amount: ampereHours, unit: "Ah" });
+  },
+
+  // Kapacita baterie v mAh jako parametr ceny za 1000 mAh. Napětí nad napětím článku (12 V, 18 V) = přepočet přes
+  // Wh na mAh při 3,6 V (converted, voltage – tooltip „5 000 mAh (1,5 Ah při 12 V)“); original = údaj, jak je zadaný
+  // ({ amount, unit }, výchozí mAh). Bez napětí nebo s napětím článku je to prostá kapacita
+  getBatteryCapacity(mah, voltage = null, original = null) {
+    if (!(mah > 0)) return null;
+    const source = original || { amount: mah, unit: "mAh" };
+    if (!(voltage > this.maxCellVoltage)) return { quantity: mah / 1000, unit: "1000 mAh", amount: mah, amountUnit: "mAh", energyWh: (mah * this.batteryVoltage) / 1000 };
+    const energyWh = (mah / 1000) * voltage;
+    const amount = Math.round((energyWh * 1000) / this.batteryVoltage);
+    return { quantity: amount / 1000, unit: "1000 mAh", amount: source.amount, amountUnit: source.unit, energyWh, voltage, converted: { amount, unit: "mAh" } };
+  },
+
+  // Ručně zadaná kapacita nebo spotřeba produktu (storageKeys.unitOverrides – karta detailu, štítek ve výpisu).
+  // Druhy: battery (mAh, Ah – volitelně s napětím, Wh), storage (TB, GB), energy (kWh za rok)
+  unitOverrideUnits: { mAh: "battery", Ah: "battery", Wh: "battery", TB: "storage", GB: "storage", kWh: "energy" },
+  unitOverrideMax: { mAh: 10000000, Ah: 10000, Wh: 100000, TB: 10000, GB: 10000000, kWh: 100000 },
+
+  // Druh hodnoty pro cenu za jednotku: parametr výpisu (powerbanka / stanice, úložiště) nebo spotřeba → druh, jinak null
+  getUnitFamily(parameter, energy = null) {
+    if (parameter?.energyWh) return "battery";
+    if (parameter && ["TB", "GB"].includes(parameter.unit)) return "storage";
+    if (energy) return "energy";
+    return null;
+  },
+
+  // Druh ceny za jednotku výpisu z počtů dlaždic { battery, storage, energy, none } (none = bez údaje): nejčastější
+  // druh, jen když ho má aspoň polovina dlaždic – jinak null (výpis televizí před „Spočítat provoz“, smíšené výsledky
+  // vyhledávání). Podle něj dostanou dlaždice bez údaje odkaz na ruční doplnění
+  getListFamily(counts) {
+    const [family, count] = Object.entries(counts || {})
+      .filter(([name]) => name !== "none")
+      .sort((a, b) => b[1] - a[1])[0] || [null, 0];
+    return family && count > 0 && count >= (counts.none || 0) ? family : null;
+  },
+
+  // Ruční údaj z formuláře nebo zálohy → { amount, unit, voltage? } nebo null (neznámá jednotka, nesmyslné číslo).
+  // Napětí jen u mAh a Ah, a jen nad napětím článku (jinak by nic neměnilo)
+  normalizeUnitOverride(entry) {
+    const unit = Object.hasOwn(this.unitOverrideUnits, entry?.unit) ? entry.unit : null;
+    const amount = Number(entry?.amount);
+    if (!unit || !(amount > 0) || amount > this.unitOverrideMax[unit]) return null;
+    const result = { amount: Math.round(amount * 1000) / 1000, unit };
+    const voltage = Number(entry.voltage);
+    if ((unit === "mAh" || unit === "Ah") && voltage > this.maxCellVoltage && voltage <= 1000) result.voltage = Math.round(voltage * 100) / 100;
+    return result;
+  },
+
+  // Ruční údaj jako parametr výpisu ({ parameter }) nebo spotřeba ({ energy: { kwh, per: "year" } }); manual = ručně.
+  // storageUnit = jednotka, ve které výpis / produkt úložiště počítá ("TB" u disků, jinak "GB") – zadané GB u disku
+  // se přepočtou na TB, ať se řadí s ostatními. Neplatný údaj → null
+  getUnitOverrideValue(entry, { storageUnit = null } = {}) {
+    const clean = this.normalizeUnitOverride(entry);
+    if (!clean) return null;
+    const { amount, unit, voltage } = clean;
+    if (unit === "kWh") {
+      const [min, max] = this.energyLimits.year;
+      return amount >= min && amount <= max ? { energy: { kwh: amount, per: "year", manual: true } } : null;
+    }
+    if (unit === "TB" || unit === "GB") {
+      const gigabytes = unit === "TB" ? amount * 1000 : amount;
+      const perTerabyte = (storageUnit || unit) === "TB";
+      return { parameter: { quantity: perTerabyte ? gigabytes / 1000 : gigabytes, unit: perTerabyte ? "TB" : "GB", amount, amountUnit: unit, manual: true } };
+    }
+    if (unit === "Wh") return { parameter: { quantity: amount, unit: "Wh", amount, amountUnit: "Wh", energyWh: amount, manual: true } };
+    const mah = unit === "Ah" ? amount * 1000 : amount;
+    const parameter = this.getBatteryCapacity(mah, voltage, { amount, unit });
+    return parameter ? { parameter: { ...parameter, manual: true } } : null;
+  },
+
+  // Parametr ceny za jednotku na stránce produktu: název (h1) a popisek pod ním (.nameextc – stejný text jako dlaždice
+  // výpisu), stejný rozbor jako ve výpisech
+  getDocumentParameter(doc) {
+    const description = doc.querySelector(".nameextc")?.textContent || "";
+    return description ? this.getListingParameter(this.getProductName(doc) || "", description) : null;
+  },
+
+  // Powerbanka nebo nabíjecí stanice v jednotce, kterou má většina výpisu ("1000 mAh" | "Wh"), přes 3,6 V:
+  // stanice 288 Wh ve výpisu powerbanek = 80 000 mAh. Přepočtený údaj má converted ({ amount, unit }) do tooltipu.
+  // Jiný parametr nebo stejná jednotka beze změny
+  getBatteryParameter(parameter, unit) {
+    if (!parameter?.energyWh || !unit || parameter.unit === unit) return parameter;
+    if (unit === "Wh") {
+      const amount = Math.round(parameter.energyWh * 10) / 10;
+      return { ...parameter, quantity: parameter.energyWh, unit, converted: { amount, unit: "Wh" } };
+    }
+    if (unit === "1000 mAh") {
+      const amount = Math.round((parameter.energyWh * 1000) / this.batteryVoltage);
+      return { ...parameter, quantity: amount / 1000, unit, converted: { amount, unit: "mAh" } };
+    }
+    return parameter;
+  },
+
+  // Jednotka většiny powerbanek a stanic ve výpisu z počtů { "1000 mAh": n, Wh: m }; při shodě zůstává current
+  getBatteryUnit(counts, current = null) {
+    const mah = counts["1000 mAh"] || 0;
+    const wh = counts.Wh || 0;
+    if (mah === wh) return mah ? current || "1000 mAh" : current;
+    return mah > wh ? "1000 mAh" : "Wh";
   },
 
   // "1 995 Kč/TB", "3,12 Kč/GB", "74,90 €/TB" – od stovky bez desetinných míst; pod 1 (€/GB u karet a flash disků)
@@ -4633,10 +5545,11 @@ const AlzaCore = {
   // sušička, pračka se sušičkou "49 a 300 kWh / 100 cyklů") je nejednoznačný → null.
   // { kwh, per: "year" | "cycles" } – per cycles = na 100 cyklů
   energyPatterns: {
-    year: /(\d+(?:[.,]\d+)?)\s?kWh\s?\/\s?(?:rok|annum|év)(?!\p{L})/giu,
+    // (?<![\d.,]) – údaj začíná jen na začátku čísla, dlouhá řada číslic se neprochází od každé znovu
+    year: /(?<![\d.,])(\d+(?:[.,]\d+)?)\s?kWh\s?\/\s?(?:rok|annum|év)(?!\p{L})/giu,
     yearWord: /ro[čc]n[áíe]\s+spot[řr]eba\s+(?:energie\s+)?(\d+(?:[.,]\d+)?)\s?kWh(?![\p{L}/]|\s?\/)/giu,
     yearThousands: /(ro[čc]n[áíe]\s+spot[řr]eba\s+(?:energie\s+)?\d{1,3}) (\d{3})(?=\s?kWh)/giu,
-    cycles: /(\d+(?:[.,]\d+)?)\s?kWh\s?(?:\/|\(na)\s?100\s?(?:cykl|cikl)/giu,
+    cycles: /(?<![\d.,])(\d+(?:[.,]\d+)?)\s?kWh\s?(?:\/|\(na)\s?100\s?(?:cykl|cikl)/giu,
     pair: /\d\s*(?:\s(?:a|és|and)\s|\/)\s*\d+(?:[.,]\d+)?\s?kWh/iu, // "49 a 300 kWh", "49 / 300 kWh"
     set: /^\s*(?:set|szett)(?!\p{L})/iu, // Set pračka + sušička s jediným údajem – provoz jen jednoho spotřebiče by klamal
     // Hodnoty parametrů na detailu produktu (getDocumentEnergy): "140 kWh/annum", "33 kWh/100 c.", "75 kWh/1000h"
@@ -4654,10 +5567,11 @@ const AlzaCore = {
 
   getListingEnergy(description) {
     const patterns = this.energyPatterns;
-    // Mezera tisíců jen hned za "roční spotřeba" ("1 250 kWh" → "1250 kWh"); jinde by se k údaji přilepilo cizí číslo
-    const text = String(description || "").replace(/\s+/g, " ").replace(patterns.yearThousands, "$1$2");
+    // Mezera tisíců jen hned za "roční spotřeba" ("1 250 kWh" → "1250 kWh"); jinde by se k údaji přilepilo cizí číslo.
+    // Popisek zkrácený (parseTextMaxLength) – dlouhý cizí text by vzory zdržel
+    const text = String(description || "").slice(0, this.parseTextMaxLength).replace(/\s+/g, " ").replace(patterns.yearThousands, "$1$2");
     if (patterns.pair.test(text) || patterns.set.test(text)) return null;
-    const values = (pattern) => [...new Set([...text.matchAll(pattern)].map((match) => parseFloat(match[1].replace(",", "."))))];
+    const values = (pattern) => [...new Set([...text.matchAll(pattern)].map((match) => this.readNumber(match[1], { groups: false })))];
     const year = [...new Set([...values(patterns.year), ...values(patterns.yearWord)])];
     const cycles = values(patterns.cycles);
     if (year.length + cycles.length !== 1) return null;
@@ -4740,7 +5654,7 @@ const AlzaCore = {
       const read = (kind, pattern) => {
         const match = value.match(pattern);
         if (!match) return;
-        const amount = parseFloat(match[1].replace(",", "."));
+        const amount = this.readNumber(match[1], { groups: false });
         // Myčky: Alza pod „kWh/100 c.“ vede spotřebu jednoho cyklu („0,75 kWh/100 c.“) – pod 5 kWh na 100 cyklů
         // žádný spotřebič nemá, je to tedy 75 kWh/100 cyklů
         found[kind].add(kind === "cycles" && amount < this.energyLimits.cycles[0] ? Math.round(amount * 1000) / 10 : amount);
@@ -4773,7 +5687,7 @@ const AlzaCore = {
   // Cena v hlavním cenovém boxu detailu (ta, ke které Alza vztahuje rozdíly cen ve výběru velikosti); null = není
   getDocumentMainPrice(doc) {
     const box = doc.querySelector(".js-price-detail__main-price-box-wrapper");
-    const element = box?.querySelector(".price-box__primary-price, .js-price-box__primary-price__value, .ads-pb__price-value");
+    const element = box?.querySelector(this.mainPriceSelector);
     const price = element ? this.parsePrice(element.textContent) : NaN;
     return price > 0 ? price : null;
   },
@@ -4781,31 +5695,30 @@ const AlzaCore = {
   // Velikost balení z popisku varianty: "150 ks" → { amount: 150, unit: "ks" }, "500 g" → { amount: 0.5, unit: "kg" },
   // "1,5 l" → { amount: 1.5, unit: "l" }, "50 cm" → { amount: 0.5, unit: "m" }; množství může být i za názvem
   // ("Sparkle 120 ks") a s násobky ("2× 60 ks" → 120 ks, "2 × 3 × 4 ks" → 24 ks, "2 balení po 60 ks" → 120 ks);
-  // null = není množství (barva…) ani rozměry ("20 × 30 × 40 cm" není délka 12 m)
+  // null = není množství (barva…) ani rozměry ("20 × 30 × 40 cm" není délka 12 m). Tisíce s mezerou ("1 500 g"),
+  // anglicky "pcs" / "pc". Popisek je text stránky – zkrácený (clipProductName), dlouhý cizí text by vzor zdržel
   parseVariantSize(text) {
-    const match = String(text || "")
-      .trim()
-      .match(
-        /(?:^|[^\p{L}\d.,])(?:(\d+)\s*(?:balení|balenia|balenie|bal\.)\s+po\s+)?((?:\d+\s*[x×]\s*)+)?(\d+(?:[.,]\d+)?)\s*(ks|db|kg|g|ml|l|mm|cm|m)(?![\p{L}\d²])/iu
-      );
+    const match = this.clipProductName(text).match(
+      /(?:^|[^\p{L}\d.,])(?:(\d+)\s*(?:balení|balenia|balenie|bal\.)\s+po\s+)?((?:\d+\s*[x×]\s*)+)?(?<![\d.,])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d+(?:[.,]\d+)?)\s*(ks|db|pcs|pc|kg|g|ml|l|mm|cm|m)(?![\p{L}\d²])/iu
+    );
     if (!match) return null;
     const unit = match[4].toLowerCase();
     if (match[2] && ["mm", "cm", "m"].includes(unit)) return null;
     const factors = [match[1], ...(match[2] || "").split(/[x×]/i)].map((part) => parseInt(part, 10)).filter((value) => value > 0);
-    const amount = factors.reduce((total, factor) => total * factor, parseFloat(match[3].replace(",", ".")));
+    const amount = factors.reduce((total, factor) => total * factor, this.readNumber(match[3], { groups: false }));
     if (!(amount > 0)) return null;
     if (unit === "g") return { amount: amount / 1000, unit: "kg" };
     if (unit === "ml") return { amount: amount / 1000, unit: "l" };
     if (unit === "cm") return { amount: amount / 100, unit: "m" };
     if (unit === "mm") return { amount: amount / 1000, unit: "m" };
-    return { amount, unit: unit === "db" ? "ks" : unit };
+    return { amount, unit: ["db", "pcs", "pc"].includes(unit) ? "ks" : unit };
   },
 
-  // Rozdíl ceny ve výběru varianty: "+ 105,-" → 105, "- 72,-" → -72 (znaménko jen na začátku – „,-“ je konec ceny)
+  // Rozdíl ceny ve výběru varianty: "+ 105,-" → 105, "- 72,-" / "– 72,-" → -72 (znaménko jen na začátku – „,-“ je
+  // konec ceny)
   parsePriceDifference(text) {
-    const value = this.parsePrice(String(text || ""));
-    if (!Number.isFinite(value)) return 0;
-    return /^\s*[-−]/.test(text) ? -value : value;
+    const value = this.readNumber(String(text || ""), { signed: true });
+    return Number.isFinite(value) ? value : 0;
   },
 
   // Stejný produkt v jiném stavu – přepínač Nový / Rozbalený / Zánovní na detailu (každý stav je samostatný produkt).
@@ -4857,7 +5770,13 @@ const AlzaCore = {
   // (null je smaže). Sdílí stránka seznamu i kontrola na pozadí – kontrola dřív zapsala jen ceny a čas, takže cena
   // jiného stavu zůstala v čerstvě vypadajícím záznamu stará (košík: „Levněji rozbalený: 69 056 Kč“ při 72 690 Kč)
   getPageRecordInput(page) {
-    return { ...page.prices, ...(page.packCount && { packCount: page.packCount }), quantityTiers: page.quantityTiers ?? null, conditions: page.conditions ?? null };
+    return {
+      ...page.prices,
+      ...(page.packCount && { packCount: page.packCount }),
+      ...(Number.isInteger(page.vatRate) && { vatRate: page.vatRate }),
+      quantityTiers: page.quantityTiers ?? null,
+      conditions: page.conditions ?? null,
+    };
   },
 
   // Levnější stavy proti aktuálnímu: [{ condition, price, diff, percent }] od nejlevnějšího; prázdné = žádný.
@@ -4888,13 +5807,14 @@ const AlzaCore = {
     for (const label of doc.querySelectorAll(".typeName")) {
       if (!/počet\s+kus|darabszám/i.test(label.textContent)) continue;
       const value = label.parentElement?.nextElementSibling?.textContent.replace(/\s+/g, " ").trim() || "";
-      const match = value.match(/^(\d[\d ]*)\s*(?:ks|db)$/i);
+      const match = value.match(/^(\d[\d ]*)\s*(?:ks|db|pcs|pc)$/i);
       const count = match ? parseInt(match[1].replace(/\D/g, ""), 10) : NaN;
       if (count > 0) return count;
     }
 
-    const description = doc.querySelector(".nameextc")?.textContent.replace(/\s+/g, " ") || "";
-    const unitMatch = description.match(/(\d+(?:[.,]\d+)?)\s*(\S+)\/\s*1?\s*(ks|db)(?!\p{L})/u);
+    // Popisek zkrácený (parseTextMaxLength); cena za kus i anglicky ("1,299.50 Kč/pc" – čtení čísla parseUnitPrice)
+    const description = (doc.querySelector(".nameextc")?.textContent || "").slice(0, this.parseTextMaxLength).replace(/\s+/g, " ");
+    const unitMatch = description.match(/(?<![\d.,])(\d+(?:[.,]\d+)*)\s*(\S+)\/\s*1?\s*(ks|db|pcs|pc)(?!\p{L})/u);
     const unitPrice = unitMatch && this.parseUnitPrice(`${unitMatch[1]} ${unitMatch[2]}/${unitMatch[3]}`);
     const values = this.getPriceEntries(prices || {}).map(({ price }) => price);
     if (!unitPrice || values.length === 0) return null;

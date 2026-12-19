@@ -36,35 +36,55 @@ Object.assign(AlzaPriceTracker, {
     return this.getBasketRows().find((item) => item.url === url)?.row || null;
   },
 
+  // Řádky zboží košíku (readBasketRow) s cenou za kus: { row, link, url, name, count, unit }
   getBasketRows() {
-    const s = this.basketSelectors;
-    return [...document.querySelectorAll(s.item)]
-      .map((row) => {
-        const links = [...row.querySelectorAll(s.link)];
-        const link = links.find((a) => a.textContent.trim()) || links[0];
-        const countInput = row.querySelector(s.count);
-        if (!link || !countInput) return null;
-        const count = parseInt(countInput.value, 10) || 1;
+    return [...document.querySelectorAll(this.basketSelectors.item)]
+      .map((element) => {
+        const row = this.readBasketRow(element);
+        if (!row) return null;
         // Cena za kus z řádku (cena řádku je za všechny kusy) – to, co se teď opravdu platí; null = nejde přečíst
-        const { value } = this.getBasketRowPrice(row);
-        return { row, link, url: new URL(link.getAttribute("href"), window.location.origin).href, count, unit: value ? Math.round((value / count) * 100) / 100 : null };
+        const { value } = this.getBasketRowPrice(element);
+        return { ...row, unit: value ? Math.round((value / row.count) * 100) / 100 : null };
       })
       .filter(Boolean);
+  },
+
+  // Deník nákupů (AllyZap Extra): obsah košíku – podle něj přehled roku pozná objednávku z tohoto prohlížeče. Stejný
+  // obsah nejvýš jednou za 10 minut (košík se překresluje často)
+  recordBasketJournal(rows) {
+    const urls = rows.map(({ url }) => url).sort();
+    const key = urls.join("|");
+    const last = this.state.basketJournal;
+    if (last && last.key === key && Date.now() - last.at < 10 * 60 * 1000) return;
+    this.state.basketJournal = { key, at: Date.now() };
+    AlzaStore.run({ type: "recordCart", domain: this.getAlzaDomain(), urls }).catch(() => {});
   },
 
   async updateBasketInsights() {
     const rows = this.getBasketRows();
     if (rows.length === 0) return;
+    this.recordBasketJournal(rows);
     const records = await this.getPriceRecords(rows.map(({ url }) => url));
-    const histories = await Promise.all(rows.map(({ url }) => (records[url] ? this.getDisplayHistory(url) : [])));
+    // Historie všech položek se záznamem jedním čtením (a z mezipaměti – košík se přepočítává po každé změně)
+    const known = await this.getDisplayHistories(rows.filter(({ url }) => records[url]).map(({ url }) => url));
+    const histories = rows.map(({ url }) => known.get(url) || []);
     const bought = await this.getBasketOwned();
+    // Ceny bez DPH (volba v účtu Alzy): cena řádku košíku je bez DPH – pro hodnocení s DPH jako historie, texty
+    // sazbou DPH produktu
+    rows.forEach((item) => (item.unit = this.pageToGrossPrice(item.unit, records[item.url])));
     rows.forEach((item, index) => {
       const key = AlzaCore.getProductKey(this.getAlzaDomain(), item.url);
-      const chips = this.getBasketInsightChips(records[item.url], histories[index], item.count, item.unit);
-      const owned = this.getBasketOwnedChip(AlzaCore.getOwnedSummary(bought.owned[key], bought.purchases[key]));
+      const rate = AlzaCore.getRecordVatRate(records[item.url]);
+      const chips = this.withVatRate(rate, () => this.getBasketInsightChips(records[item.url], histories[index], item.count, item.unit));
+      const owned = this.withVatRate(rate, () => this.getBasketOwnedChip(AlzaCore.getOwnedSummary(bought.owned[key], bought.purchases[key])));
       this.state.basketChips.set(item.url, owned ? [owned, ...chips] : chips);
     });
-    const stats = rows.map((item, index) => this.getBasketRowStats(records[item.url], histories[index], item.count, item.unit));
+    // Souhrn sčítá rozdíly proti obvyklé ceně – v režimu zobrazení, každá položka svou sazbou
+    const stats = rows.map((item, index) => {
+      const row = this.getBasketRowStats(records[item.url], histories[index], item.count, item.unit);
+      const rate = AlzaCore.getRecordVatRate(records[item.url]) ?? undefined;
+      return row && { ...row, current: this.toDisplayPrice(row.current, rate), typical: row.typical && this.toDisplayPrice(row.typical, rate) };
+    });
     this.state.basketSummary = await this.getBasketSummaryLines(AlzaCore.summarizeBasket(stats.filter(Boolean)), bought);
     this.paintBasketInsights(this.getBasketRows());
   },
@@ -107,8 +127,8 @@ Object.assign(AlzaPriceTracker, {
   // Řádky souhrnu nad košíkem: [{ tone, icon, text }] – hodnocení cen (jen když je co říct) a měsíční rozpočet
   async getBasketSummaryLines(summary, bought) {
     const parts = [];
-    if (summary.high.n > 0) parts.push({ tone: "high", text: `▲ ${this.translate("basketSummaryHigh", summary.high.n, this.formatPrice(summary.high.amount))}` });
-    if (summary.good.n > 0) parts.push({ tone: "good", text: `▼ ${this.translate("basketSummaryGood", summary.good.n, this.formatPrice(summary.good.amount))}` });
+    if (summary.high.n > 0) parts.push({ tone: "high", text: `▲ ${this.translate("basketSummaryHigh", summary.high.n, this.formatPrice(summary.high.amount, false))}` });
+    if (summary.good.n > 0) parts.push({ tone: "good", text: `▼ ${this.translate("basketSummaryGood", summary.good.n, this.formatPrice(summary.good.amount, false))}` });
     if (summary.wait > 0) parts.push({ tone: "wait", icon: "hourglass", text: this.translate("basketSummaryWait", summary.wait) });
     if (summary.warn > 0) parts.push({ tone: "warn", icon: "warning", text: this.translate("basketSummaryWarn", summary.warn) });
     const lines = parts.length > 0 ? [{ parts }] : [];
@@ -122,17 +142,20 @@ Object.assign(AlzaPriceTracker, {
     const settings = await AlzaCore.getSettings();
     const domain = this.getAlzaDomain();
     if (!(settings.monthlyBudget > 0) || AlzaCore.getPrimaryDomain(settings) !== domain) return null;
-    if (!settings.ownedItems) return { tone: "info", icon: "bag", text: this.translate("basketBudgetNeedsOwned", this.formatPrice(settings.monthlyBudget)) };
+    if (!settings.ownedItems) return { tone: "info", icon: "bag", text: this.translate("basketBudgetNeedsOwned", this.formatPrice(settings.monthlyBudget, false)) };
     const key = AlzaCore.storageKeys.ownedOrders;
     const { [key]: orders } = await chrome.storage.local.get(key);
-    const spent = AlzaCore.getMonthSpending(orders, domain);
-    const total = spent + this.getBasketTotal();
+    // Rozpočet zadal uživatel, jak ho chce (v režimu bez DPH bez DPH): objednávky (s DPH) základní sazbou domény,
+    // košík, jak ho ukazuje stránka
+    const spent = this.toDisplayPrice(AlzaCore.getMonthSpending(orders, domain), AlzaCore.domains[domain]?.vatRate);
+    const total = spent + this.getBasketTotal(false);
     const over = total - settings.monthlyBudget;
     const month = new Date().toLocaleDateString(AlzaCore.textLocales[this.state.uiLanguage || this.state.language || "cz"], { month: "long" });
-    const base = this.translate("basketBudget", month, this.formatPrice(spent), this.formatPrice(total), this.formatPrice(settings.monthlyBudget));
+    const money = (value) => this.formatPrice(value, false);
+    const base = this.translate("basketBudget", month, money(spent), money(total), money(settings.monthlyBudget));
     return over > 0
-      ? { tone: "high", icon: "warning", text: `${base} – ${this.translate("basketBudgetOver", this.formatPrice(over))}` }
-      : { tone: "good", icon: "bag", text: `${base} – ${this.translate("basketBudgetLeft", this.formatPrice(-over))}` };
+      ? { tone: "high", icon: "warning", text: `${base} – ${this.translate("basketBudgetOver", money(over))}` }
+      : { tone: "good", icon: "bag", text: `${base} – ${this.translate("basketBudgetLeft", money(-over))}` };
   },
 
   // Souhrn nad položkami košíku (state.basketSummary) – před blokem položek; beze změny se nepřepisuje
@@ -221,13 +244,13 @@ Object.assign(AlzaPriceTracker, {
     });
   },
 
-  createBasketChip(url, { tone, icon, text, hint, add, tiers, count, saving }) {
+  createBasketChip(url, { tone, icon, text, hint, add, tiers, count, saving, vatRate }) {
     const className = `alza-price-tracker-basket-chip alza-price-tracker-basket-chip--${tone}`;
     const chip = this.createEl(add ? "button" : "span", className, text);
     if (icon) AlzaIcons.prepend(chip, icon, { tone: true });
     if (hint) chip.title = hint;
     // Tooltip s tabulkou stupňů (price-card.js)
-    if (tiers) Object.assign(chip.dataset, { tiers: JSON.stringify(tiers), count: String(count || 1), saving: saving || "" });
+    if (tiers) Object.assign(chip.dataset, { tiers: JSON.stringify(tiers), count: String(count || 1), saving: saving || "", ...(Number.isInteger(vatRate) && { vatRate: String(vatRate) }) });
     if (add) {
       // „+1 ks → 83 Kč/ks“: kusy přidá Alzino tlačítko + (přepočet košíku i ceny dělá Alza)
       chip.type = "button";
@@ -314,6 +337,7 @@ Object.assign(AlzaPriceTracker, {
         slot: "count",
         add: next.add,
         tiers: AlzaCore.getQuantityTiers(record),
+        vatRate: AlzaCore.getRecordVatRate(record), // Karta stupňů (price-card.js) – zobrazení bez DPH
         count,
         saving: this.translate("quantityTierSaving", next.from, this.translate("pieceUnit"), this.formatPrice(next.saving)),
         text: this.translate("basketQuantityHint", next.add, this.formatPrice(next.unit)),

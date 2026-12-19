@@ -48,6 +48,7 @@ const AlzaListingMemory = {
     scanTimeout: null,
     loaded: false,
     loading: false,
+    listening: false, // Posluchač změn úložiště už je (load – po nepovedeném čtení se zkouší znovu)
     version: 0,
     items: new WeakMap(),
   },
@@ -71,10 +72,19 @@ const AlzaListingMemory = {
     document.documentElement.removeAttribute(this.showAttribute);
   },
 
-  // Data paměti (nastavení a čtyři klíče úložiště) až s první dlaždicí – většina stránek Alzy žádný výpis nemá
+  // Data paměti (nastavení a čtyři klíče úložiště) až s první dlaždicí – většina stránek Alzy žádný výpis nemá.
+  // Nepovedené čtení (osiřelá stránka, chyba úložiště) zkusí další průchod znovu; posluchač změn jen jednou
   async load() {
-    if (this.state.loading) return;
+    if (this.state.loading || this.state.loaded) return;
     this.state.loading = true;
+    try {
+      await this.loadData();
+    } finally {
+      this.state.loading = false;
+    }
+  },
+
+  async loadData() {
     const { browsed, notes, hidden, hiddenBrands, watchProducts, watchLists, purchases, targets, settings } = AlzaCore.storageKeys;
     const keys = [browsed, notes, hidden, hiddenBrands, watchProducts, watchLists, purchases, targets, settings];
     const map = (value) => (value && typeof value === "object" ? value : {});
@@ -86,16 +96,19 @@ const AlzaListingMemory = {
       if (targets in values) this.state.targets = map(values[targets]);
       if (settings in values) this.state.watchPurchases = { ...AlzaCore.defaultSettings, ...map(values[settings]) }.watchPurchases !== false;
     };
-    chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || !keys.some((key) => changes[key])) return;
-      if (changes[browsed]) this.state.browsed = map(changes[browsed].newValue);
-      if (changes[notes]) this.state.notes = map(changes[notes].newValue);
-      if (changes[hidden]) this.state.hidden = map(changes[hidden].newValue);
-      if (changes[hiddenBrands]) this.state.brands = map(changes[hiddenBrands].newValue);
-      applyWatch(Object.fromEntries(Object.keys(changes).map((key) => [key, changes[key].newValue])));
-      this.state.version++;
-      this.scan();
-    });
+    if (!this.state.listening) {
+      this.state.listening = true;
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local" || !keys.some((key) => changes[key])) return;
+        if (changes[browsed]) this.state.browsed = map(changes[browsed].newValue);
+        if (changes[notes]) this.state.notes = map(changes[notes].newValue);
+        if (changes[hidden]) this.state.hidden = map(changes[hidden].newValue);
+        if (changes[hiddenBrands]) this.state.brands = map(changes[hiddenBrands].newValue);
+        applyWatch(Object.fromEntries(Object.keys(changes).map((key) => [key, changes[key].newValue])));
+        this.state.version++;
+        this.scan();
+      });
+    }
     // Jazyk textů: volba v nastavení, jinak jazyk domény (AlzaPriceTracker ho na výpisech nenastavuje)
     this.state.lang = AlzaCore.getDisplayLanguage(await AlzaCore.getSettings(), AlzaCore.domains[this.state.domainKey].lang);
     const data = await chrome.storage.local.get(keys);
@@ -134,14 +147,11 @@ const AlzaListingMemory = {
     return known.product ? known : null;
   },
 
-  // name = název produktu (readName)
+  // name = název produktu (readName). Nečitelný odkaz, odkaz mimo Alzu nebo bez čísla produktu → null
+  // (AlzaCore.getTileProductUrl – stejně jako browsing.js a category.js)
   readProduct(href, name) {
-    const url = new URL(href, window.location.origin);
-    const variant = url.searchParams.get("dq");
-    url.search = variant ? `?dq=${variant}` : "";
-    url.hash = "";
-    if (!AlzaCore.isAlzaUrl(url.href) || !AlzaCore.getProductId(url.pathname + url.search)) return null;
-    return { key: AlzaCore.getProductKey(this.state.domainKey, url.href), url: url.href, name };
+    const tile = AlzaCore.getTileProductUrl(href, window.location.origin);
+    return tile ? { key: tile.key, url: tile.url, name } : null;
   },
 
   // Název produktu bez reklamního dovětku Alzy: odkaz dlaždice ho nese i s ním („65" HAIER H65M92FUX + 1 500 KČ zpět
@@ -158,15 +168,10 @@ const AlzaListingMemory = {
   },
 
   // Fotka produktu do záznamu hlídání: adresa i zapsaná bez protokolu nebo relativně, jen z CDN Alzy
+  // (AlzaCore.sanitizeProductRef)
   readImage(item) {
     const src = (item.querySelector(this.selectors.photo) || item.querySelector(this.selectors.image))?.getAttribute("src");
-    if (!src) return null;
-    try {
-      const url = new URL(src, window.location.href).href;
-      return AlzaCore.isAlzaImageUrl(url) ? url : null;
-    } catch {
-      return null;
-    }
+    return AlzaCore.sanitizeProductRef({ image: src }, window.location.href).image;
   },
 
   // Značky, které výpis Alzy nabízí ve filtru „Značka“ – dlaždice sama údaj o výrobci nemá. Filtr se mění s výpisem
@@ -208,7 +213,9 @@ const AlzaListingMemory = {
     const opened = this.state.browsed[product.key]?.openedAt || null;
     const note = this.state.notes[product.key]?.text || null;
     const brands = listed ? this.getTileBrands(known) : null;
-    // Jako AlzaCore.isHiddenListing (skrytý produkt má přednost před skrytou značkou), jen se značkou z mezipaměti dlaždice
+    // Stejné pravidlo jako AlzaCore.isHiddenListing (skrytý produkt má přednost před skrytou značkou), ale se značkou
+    // z mezipaměti dlaždice (getTileBrands): isHiddenListing by getHiddenBrand počítal u každé dlaždice po každé změně
+    // dat znovu a skrytou značku (hiddenBrand – „Zobrazit značku X“) stejně nevrací
     const hidden = !listed ? null : Object.hasOwn(this.state.hidden, product.key) ? "product" : brands.hidden ? "brand" : null;
     // Značka pro „Skrýt značku X“; u skryté značky ta uložená (může být uložená starším klíčem – getHiddenBrand)
     const brand = listed && !hidden ? brands.brand : null;
@@ -255,7 +262,9 @@ const AlzaListingMemory = {
   async setWatched(item, product, enabled) {
     const key = AlzaCore.storageKeys.watchProducts;
     if (!enabled) return AlzaStore.run({ type: "patchMap", key, remove: [product.key] });
-    const entry = { url: product.url, domain: this.state.domainKey, name: product.name, image: this.readImage(item), since: Date.now() };
+    // Stejný záznam jako z karty produktu a ze zvonečku v seznamu (AlzaCore.createWatchEntry)
+    const entry = AlzaCore.createWatchEntry({ url: product.url, name: product.name, image: this.readImage(item) }, this.state.domainKey, window.location.href);
+    if (!entry) return;
     await AlzaStore.run({ type: "patchMap", key, set: { [product.key]: entry }, keep: ["since"] });
     // Cena dlaždice do historie jako výchozí bod první kontroly na pozadí (karta produktu to dělá přes
     // recordProductPageVisit) – bez ní by se zlevnění mezi kliknutím a první kontrolou neohlásilo. Zapisuje

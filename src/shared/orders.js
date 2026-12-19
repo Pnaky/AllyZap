@@ -105,9 +105,12 @@ const AlzaOrders = {
       }
       const accountChanged = account === "switched";
       const base = `${origin}/api/users/${userId}/v1/orders`;
-      const active = await getJson(`${base}/active?productFilterType=0`).catch(() => null);
+      let failure = null;
+      const active = await getJson(`${base}/active?productFilterType=0`).catch((error) => ((failure = error), null));
       const mark = this.mark(active);
-      if (mark === null) throw new Error("objednávky se nepodařilo načíst");
+      // Odpověď Alzy „HTTP 500“ apod. do logu běhu tak, jak přišla (log k ní sám dopíše „objednávky se nepodařilo
+      // načíst“) – jinak by v něm stálo dvakrát totéž a nebylo by poznat, že chyba je na straně Alzy
+      if (mark === null) throw new Error(/^HTTP \d{3}$/.test(String(failure?.message)) ? failure.message : "objednávky se nepodařilo načíst");
       const days = AlzaCore.getPurchaseReturnDays(await AlzaCore.getSettings());
       const fullDue =
         accountChanged ||
@@ -152,7 +155,7 @@ const AlzaOrders = {
   async readSync() {
     const syncKey = AlzaCore.storageKeys.purchasesSync;
     const { [syncKey]: sync } = await chrome.storage.local.get(syncKey);
-    return sync && typeof sync === "object" && !Array.isArray(sync) ? sync : {};
+    return AlzaStore.isObject(sync) ? sync : {};
   },
 
   // Otisk přihlášeného účtu (accountTag) se solí instalace. Sůl vznikne při prvním použití operací accountSalt –
@@ -221,8 +224,9 @@ const AlzaOrders = {
   },
 
   // Úplné načtení: aktivní (už načtené) + archiv, detail každé objednávky ve lhůtě (s rozestupem detailDelayMs).
-  // Vrací { added: [názvy nově přidaného zboží], complete (úplný přehled objednávek za lhůtu – jen pak se mažou
-  // nákupy, které v objednávkách už nejsou), blocked (dávku detailů ukončil jistič, zbylé objednávky se nenačetly) }.
+  // Nákupy, které v objednávkách už nejsou, se mažou jen po úplném přehledu objednávek za lhůtu (complete).
+  // Vrací { added: [názvy nově přidaného zboží], blocked (dávku detailů ukončil jistič, zbylé objednávky se
+  // nenačetly), failed (archiv, detail nebo objednávka v přehledu se nenačetly – načtení se brzy zopakuje) }.
   // days = lhůta pro vrácení z nastavení (AlzaCore.getPurchaseReturnDays)
   async sync({ domainKey, origin, base, getJson, active, days = AlzaCore.purchaseReturnDays }) {
     const since = Date.now() - days * AlzaCore.dayMs;
@@ -247,8 +251,21 @@ const AlzaOrders = {
     // Archiv: value[]; aktivní objednávky: groups[].orders[]. Každá objednávka jednou – mezi dvěma dotazy do archivu
     // se objednávky mohou posunout (nová v archivu) a táž by přišla na dvou stránkách
     const seen = new Set();
-    const orders = [...archived, ...(Array.isArray(active?.groups) ? active.groups.flatMap((group) => group?.orders || []) : [])]
-      .filter((order) => Date.parse(order?.created) >= since && !AlzaCore.isCancelledOrder(order?.state) && typeof order?.self?.href === "string")
+    const listed = [...archived, ...(Array.isArray(active?.groups) ? active.groups.flatMap((group) => group?.orders || []) : [])].filter(
+      (order) => !AlzaCore.isCancelledOrder(order?.state)
+    );
+    // Objednávka s nečitelným časem vytvoření nebo bez adresy detailu (ve lhůtě) by se tiše vynechala a její zboží by
+    // se smazalo jako stažené – přehled za lhůtu pak není úplný a načtení se brzy zopakuje
+    const unreadable = listed.filter((order) => {
+      const created = Date.parse(order?.created);
+      return !Number.isFinite(created) || (created >= since && typeof order?.self?.href !== "string");
+    });
+    if (unreadable.length > 0) {
+      complete = false;
+      failed = true;
+    }
+    const orders = listed
+      .filter((order) => Date.parse(order?.created) >= since && typeof order?.self?.href === "string")
       .filter((order) => !seen.has(order.self.href) && seen.add(order.self.href));
 
     const purchases = {};
@@ -335,7 +352,7 @@ const AlzaOrders = {
     // Připomínka cashbacku ke zrušenému / vrácenému nákupu už neplatí
     if (withdrawn.length > 0) await AlzaStore.run({ type: "patchMap", key: AlzaCore.storageKeys.cashbackReminders, remove: withdrawn });
     const added = Object.entries(purchases).filter(([entry]) => !known[entry]).map(([, purchase]) => purchase.name || purchase.url);
-    return { added, complete, blocked, failed };
+    return { added, blocked, failed };
   },
 };
 
@@ -371,9 +388,8 @@ const AlzaOwned = {
     const keys = AlzaCore.storageKeys;
     const read = async () => {
       const data = await chrome.storage.local.get([keys.owned, keys.ownedSync]);
-      const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
-      const state = isObject(data[keys.ownedSync]) && isObject(data[keys.ownedSync][domainKey]) ? data[keys.ownedSync][domainKey] : {};
-      return { owned: isObject(data[keys.owned]) ? data[keys.owned] : {}, state };
+      const state = AlzaStore.isObject(data[keys.ownedSync]) && AlzaStore.isObject(data[keys.ownedSync][domainKey]) ? data[keys.ownedSync][domainKey] : {};
+      return { owned: AlzaStore.isObject(data[keys.owned]) ? data[keys.owned] : {}, state };
     };
     const wait = () => new Promise((resolve) => setTimeout(resolve, this.pageDelayMs));
     let before = await read();
@@ -460,7 +476,7 @@ const AlzaOwned = {
       }
       if (detail && Array.isArray(detail.parts)) {
         breaker.ok();
-        results.push({ order, details: AlzaCore.parseOwnedDetails(detail, domainKey) });
+        results.push({ order, details: AlzaCore.parseOwnedDetails(detail, domainKey), place: AlzaCore.getOrderPlace(detail, domainKey) });
         continue;
       }
       // Odmítnutí (403 / 429) není chyba této objednávky – do počítadla selhání nejde
@@ -479,23 +495,30 @@ const AlzaOwned = {
 
   // Délka záruky koupeného zboží z API detailu produktu (AlzaCore.getProductApiUrl → data.warranty) – u produktů,
   // které ji ještě nemají (getOwnedWarrantyQueue). Volá se po sync (background.js runOwnedSync) u přihlášené domény:
-  // po kliknutí v nastavení větší dávka, na pozadí po troškách. Produkt, který už neexistuje nebo záruku neuvádí,
-  // se zapíše jako „ptali jsme se“. { count (zjištěno / zapsáno), pending (zbývá), blocked? }
+  // po kliknutí v nastavení větší dávka, na pozadí po troškách. Produkt, který už neexistuje (HTTP 404 / 410) nebo
+  // záruku v platné odpovědi neuvádí, se zapíše jako „ptali jsme se“ (další dotaz až po ownedWarrantyRetryDays).
+  // Přechodná chyba (timeout, síť, 5xx, odpověď bez JSON) se nezapíše – produkt se zkusí s dalším během a chybu
+  // počítá jistič. { count (zjištěno / zapsáno), pending (zbývá), blocked? }
   async syncWarranties({ domainKey, getJson, force = false }) {
-    const key = AlzaCore.storageKeys.owned;
-    const readOwned = async () => {
-      const { [key]: owned } = await chrome.storage.local.get(key);
-      return owned && typeof owned === "object" ? owned : null;
+    const { owned: ownedKey, ownedSync: syncKey } = AlzaCore.storageKeys;
+    const stored = await chrome.storage.local.get([ownedKey, syncKey]);
+    if (!(await AlzaCore.getSettings()).ownedItems || !AlzaStore.isObject(stored[ownedKey])) return { count: 0, pending: 0 };
+    // Uživatel mezitím vypnul volbu nebo smazal načtené nákupy (nastavení maže i stav načítání) – před každým
+    // dotazem jen malý klíč ownedSync, ne celý přehled nákupů (jako AlzaOwned.sync)
+    const hasState = Boolean(stored[syncKey]?.[domainKey]?.at);
+    const stopped = async () => {
+      if (!(await AlzaCore.getSettings()).ownedItems) return true;
+      if (!hasState) return false;
+      const { [syncKey]: sync } = await chrome.storage.local.get(syncKey);
+      return !sync?.[domainKey]?.at;
     };
-    // Uživatel mezitím vypnul volbu nebo smazal načtené nákupy
-    const stopped = async () => !(await AlzaCore.getSettings()).ownedItems || !(await readOwned());
     const wait = () => new Promise((resolve) => setTimeout(resolve, this.pageDelayMs));
     const breaker = AlzaOrders.createBreaker();
-    if (await stopped()) return { count: 0, pending: 0 };
-    const queue = AlzaCore.getOwnedWarrantyQueue(await readOwned(), domainKey);
+    const queue = AlzaCore.getOwnedWarrantyQueue(stored[ownedKey], domainKey);
     const results = [];
+    let asked = 0;
     for (const { key, id } of queue.slice(0, AlzaCore.ownedWarrantiesPerRun * (force ? 3 : 1))) {
-      if (results.length > 0) await wait();
+      if (asked++ > 0) await wait();
       if (await stopped()) return { count: 0, pending: 0 };
       let json = null;
       let error = null;
@@ -509,8 +532,13 @@ const AlzaOwned = {
         results.push({ key, months: AlzaCore.parseProductWarranty(json) });
         continue;
       }
-      // Odmítnutí (403 / 429) = zkusit příště; jiná chyba (produkt už neexistuje) = neptat se pořád dokola
-      if (!breaker.fail(error)) results.push({ key, months: null });
+      // Produkt už neexistuje = neptat se pořád dokola. Odmítnutí (403 / 429) i přechodná chyba = zkusit příště
+      if (/^HTTP (?:404|410)\b/.test(String(error?.message || ""))) {
+        breaker.ok();
+        results.push({ key, months: null });
+        continue;
+      }
+      breaker.fail(error);
       if (breaker.open) break;
     }
     if (results.length > 0) await AlzaStore.run({ type: "applyOwnedWarranties", domain: domainKey, results });

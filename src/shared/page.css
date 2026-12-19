@@ -1,8 +1,8 @@
 /* Společný vzhled stránek rozšíření – průvodce (welcome), nastavení (options) a nápověda (help): pozadí a záhlaví
    s logem. Záhlaví je všude stejně vysoké a na stejném místě, ať při přechodu mezi stránkami nic neposkakuje.
    Obsah má na všech stránkách šířku 960 px a horní okraj 28 px (kontejner stránky: max-width 960 px + 16 px po stranách).
-   Pozadí je ploché a řídí se nastavením systému / prohlížeče (prefers-color-scheme): světle šedé, nebo tmavé.
-   Bílé karty zůstávají v obou režimech bílé – mění se jen pozadí, záhlaví, tlačítka v záhlaví a záložky. */
+   Pozadí je ploché, světle šedé, nebo tmavé podle vzhledu rozšíření (nastavení uiTheme: podle systému / světlý /
+   tmavý – html[data-az-ui], src/shared/ui-theme.js). V tmavém vzhledu karty a obsah ztmaví engine Tmavé Alzy. */
 
 :root {
   /* Škála mezer, zaoblení a písma – nový kód bere hodnoty odsud */
@@ -31,7 +31,7 @@
   --head-btn-hover-border: #9aa3b0;
   --head-btn-hover-bg: #f8f9fb;
   --head-btn-active-fg: #fff;
-  --head-btn-active-bg: #263f6a;
+  --head-btn-active-bg: var(--az-accent, #263f6a);
   --tab-fg: #4a4f57;
   --tab-bg: #e5e7eb;
   --tab-hover-fg: #1e1e1e;
@@ -41,26 +41,26 @@
   --logo-ring: 0 0 0 1px #e5e7eb;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page-bg: #1b1d21;
-    --head-fg: #eef2f7;
-    --head-sub: #aab4c3;
-    --head-btn-fg: #eef2f7;
-    --head-btn-border: rgba(255, 255, 255, 0.22);
-    --head-btn-bg: rgba(255, 255, 255, 0.06);
-    --head-btn-hover-border: rgba(255, 255, 255, 0.45);
-    --head-btn-hover-bg: rgba(255, 255, 255, 0.14);
-    --head-btn-active-fg: #212121;
-    --head-btn-active-bg: #fff;
-    --tab-fg: #d5dbe5;
-    --tab-bg: rgba(255, 255, 255, 0.08);
-    --tab-hover-fg: #fff;
-    --tab-hover-bg: rgba(255, 255, 255, 0.16);
-    --card-border: transparent;
-    --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-    --logo-ring: none;
-  }
+/* Tmavý vzhled rozšíření (nastavení uiTheme – src/shared/ui-theme.js nastaví html[data-az-ui]); obsah karet ztmaví
+   engine Tmavé Alzy (src/dark-alza.js) */
+:root[data-az-ui="dark"] {
+  --page-bg: #1b1d21;
+  --head-fg: #eef2f7;
+  --head-sub: #aab4c3;
+  --head-btn-fg: #eef2f7;
+  --head-btn-border: rgba(255, 255, 255, 0.22);
+  --head-btn-bg: rgba(255, 255, 255, 0.06);
+  --head-btn-hover-border: rgba(255, 255, 255, 0.45);
+  --head-btn-hover-bg: rgba(255, 255, 255, 0.14);
+  --head-btn-active-fg: #212121;
+  --head-btn-active-bg: #fff;
+  --tab-fg: #d5dbe5;
+  --tab-bg: rgba(255, 255, 255, 0.08);
+  --tab-hover-fg: #fff;
+  --tab-hover-bg: rgba(255, 255, 255, 0.16);
+  --card-border: transparent;
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --logo-ring: none;
 }
 
 /* Ikony (src/shared/icons.js) – plné, navy; --tone = barva okolního textu (výstrahy, mazání). V záhlaví na tmavém
@@ -73,7 +73,7 @@
   margin-right: 0.35em;
   vertical-align: -0.2em;
   fill: currentColor;
-  color: #263f6a;
+  color: var(--az-accent, #263f6a);
 }
 
 .alza-price-tracker-icon--tone,

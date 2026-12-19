@@ -54,6 +54,21 @@ Object.assign(AlzaPriceTracker, {
     return { value, discounted: Boolean(box?.matches(s.discountBox)) };
   },
 
+  // Řádek zboží košíku: { row, link, url, name, count }, nebo null (bez odkazu na produkt nebo bez pole počtu – nabídky
+  // příslušenství). Adresa bez parametrů (AlzaCore.getTileProductUrl – i nečitelný odkaz jen řádek vynechá). Čtou ho
+  // kódy (updateBasketCodes) i hodnocení cen (basket-insights.js getBasketRows)
+  readBasketRow(row) {
+    const s = this.basketSelectors;
+    // První odkaz v řádku je obrázek bez textu – název je v odkazu s textem
+    const links = [...row.querySelectorAll(s.link)];
+    const link = links.find((a) => a.textContent.trim()) || links[0];
+    const countInput = row.querySelector(s.count);
+    if (!link || !countInput) return null;
+    const product = AlzaCore.getTileProductUrl(link.getAttribute("href"), window.location.origin);
+    if (!product) return null;
+    return { row, link, url: product.url, name: AlzaCore.clipProductName(link.textContent), count: parseInt(countInput.value, 10) || 1 };
+  },
+
   isBasketPage() {
     return Boolean(document.querySelector(this.basketSelectors.codeInput) && document.querySelector(this.basketSelectors.continueButton));
   },
@@ -111,15 +126,11 @@ Object.assign(AlzaPriceTracker, {
   async updateBasketCodes() {
     const s = this.basketSelectors;
     const items = [...document.querySelectorAll(s.item)]
-      .map((row) => {
-        // První odkaz v řádku je obrázek bez textu – název je v odkazu s textem
-        const links = [...row.querySelectorAll(s.link)];
-        const link = links.find((a) => a.textContent.trim()) || links[0];
-        const countInput = row.querySelector(s.count);
-        if (!link || !countInput) return null;
-        const count = parseInt(countInput.value, 10) || 1;
-        const { value, discounted } = this.getBasketRowPrice(row);
-        return { url: new URL(link.getAttribute("href"), window.location.origin).href, name: link.textContent.replace(/\s+/g, " ").trim(), count, value, discounted };
+      .map((element) => {
+        const row = this.readBasketRow(element);
+        if (!row) return null;
+        const { value, discounted } = this.getBasketRowPrice(element);
+        return { url: row.url, name: row.name, count: row.count, value, discounted };
       })
       .filter((item) => item && item.value);
     if (items.length === 0) {
@@ -136,6 +147,8 @@ Object.assign(AlzaPriceTracker, {
         if (!record || !(Number(record.lastUpdated) >= fresh)) return null;
         const entry = AlzaCore.getPriceEntries(record).find(({ type, code }) => type === "discount" && code);
         if (!entry) return null;
+        // Ceny bez DPH (volba v účtu Alzy): cena řádku je bez DPH, cena s kódem v záznamu s DPH
+        item = { ...item, value: this.pageToGrossPrice(item.value, record), vatRate: AlzaCore.getRecordVatRate(record) };
         // Kód v řádku už platí: cena (za kus, nebo za všechny kusy) je na úrovni ceny s kódem
         if (item.discounted && (item.value <= entry.price + 1 || item.value <= entry.price * item.count + 1)) return null;
         // Sleva za jeden kus: procentní kód by se ukázal v řádku (výš), poukaz s pevnou částkou platí jednou za
@@ -166,37 +179,10 @@ Object.assign(AlzaPriceTracker, {
   },
 
   showBasketCodeWarning(button, { coded, missing }) {
-    this.state.closeCartWarning?.();
-    const box = this.createEl("div", "alza-price-tracker-cart-warning");
-    box.setAttribute("role", "dialog");
-    box.setAttribute("aria-label", this.translate("basketCodeTitle"));
-
-    const header = this.createEl("div", "alza-price-tracker-cart-warning-header");
-    const closeIcon = AlzaIcons.prepend(this.createEl("button", "alza-price-tracker-cart-warning-x"), "close");
-    closeIcon.type = "button";
-    closeIcon.setAttribute("aria-label", this.translate("cartWarningClose"));
-    header.append(
-      AlzaIcons.prepend(this.createEl("span", "alza-price-tracker-cart-warning-icon"), "warning", { tone: true }),
-      this.createEl("span", "alza-price-tracker-cart-warning-title", this.translate("basketCodeTitle")),
-      closeIcon
-    );
-    box.appendChild(header);
-
-    const close = () => {
-      box.remove();
-      document.removeEventListener("mousedown", onOutside, true);
-      document.removeEventListener("keydown", onKey, true);
-      this.state.closeCartWarning = null;
-    };
-    const onOutside = (event) => {
-      if (!box.contains(event.target)) close();
-    };
-    const onKey = (event) => {
-      if (event.key === "Escape") close();
-    };
+    const { box, close, open } = this.createPopover(this.translate("basketCodeTitle"));
 
     const list = this.createEl("ul", "alza-price-tracker-cart-warning-list");
-    coded.forEach(({ url, name, unit, code, price, saving }) => {
+    coded.forEach(({ url, name, unit, code, price, saving, vatRate }) => {
       const row = this.createEl("li", "alza-price-tracker-cart-warning-item");
       // Název = odkaz na detail v nové kartě – košík zůstane otevřený
       const nameLink = this.createEl("a", "alza-price-tracker-cart-warning-name", name);
@@ -209,8 +195,8 @@ Object.assign(AlzaPriceTracker, {
       const chip = this.createEl("span", "alza-price-tracker-cart-warning-chip");
       const dot = this.createEl("span", "alza-price-tracker-cart-warning-dot");
       dot.style.background = "#c51718";
-      chip.append(dot, this.translate("basketCodePrice", this.formatPrice(price)));
-      prices.append(chip, this.createEl("span", "alza-price-tracker-cart-warning-regular", this.translate("basketCodeInstead", this.formatPrice(unit), this.formatPrice(saving))));
+      chip.append(dot, this.translate("basketCodePrice", this.formatPrice(price, vatRate ?? undefined)));
+      prices.append(chip, this.createEl("span", "alza-price-tracker-cart-warning-regular", this.translate("basketCodeInstead", this.formatPrice(unit, vatRate ?? undefined), this.formatPrice(saving, vatRate ?? undefined))));
       row.appendChild(prices);
       const codeRow = this.createCodeRow(code);
       const insert = this.createEl("button", "alza-price-tracker-code-insert", this.translate("basketCodeInsert"));
@@ -233,8 +219,6 @@ Object.assign(AlzaPriceTracker, {
     actions.append(skipButton, backButton);
     box.appendChild(actions);
 
-    this.state.closeCartWarning = close;
-    closeIcon.addEventListener("click", close);
     backButton.addEventListener("click", close);
     skipButton.addEventListener("click", () => {
       close();
@@ -245,10 +229,7 @@ Object.assign(AlzaPriceTracker, {
         this.state.basketCodesBypass = false;
       }
     });
-    document.addEventListener("mousedown", onOutside, true);
-    document.addEventListener("keydown", onKey, true);
-
-    this.placePopover(box, button);
+    open(button);
     backButton.focus();
   },
 

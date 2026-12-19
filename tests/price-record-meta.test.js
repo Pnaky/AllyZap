@@ -65,7 +65,11 @@ test("store: setPageMeta přepíše cenu jiného stavu v existujícím záznamu,
   // Volá ji content script na detailu produktu
   assert.equal(AlzaStore.allowsContent({ type: "setPageMeta" }), true);
   assert.equal(AlzaCore.metaKeys.includes("conditions") && AlzaCore.metaKeys.includes("quantityTiers"), true);
-  assert.match(read("src/content/product-panel.js"), /type: "setPageMeta",\s+domain: this\.getAlzaDomain\(\),\s+url,\s+conditions: AlzaCore\.getDocumentConditions\(document, window\.location\.href\),\s+quantityTiers: AlzaCore\.getDocumentQuantityTiers\(document\),/);
+  // Ze stránky, v režimu bez DPH převedené na ceny s DPH (loadGrossPrices)
+  assert.match(
+    read("src/content/product-panel.js"),
+    /type: "setPageMeta",\s+domain: this\.getAlzaDomain\(\),\s+url,\s+conditions: gross \? gross\.conditions : AlzaCore\.getDocumentConditions\(document, window\.location\.href\),\s+quantityTiers: gross \? gross\.quantityTiers : AlzaCore\.getDocumentQuantityTiers\(document\),/
+  );
 });
 
 test("kontrola na pozadí: s cenou přepíše v záznamu i cenu jiného stavu – košík pak neukáže starou", async () => {
@@ -186,7 +190,7 @@ test("store: setPageMeta nezapisuje, když se metaúdaje liší jen pořadím kl
 
 test("detail produktu: metaúdaje stránky se do záznamu zapíšou, jen když se ceny smí ukládat a stránka patří produktu", async () => {
   // Skutečný recordProductPageVisit a úložiště; čtení stránky (přihlášení, DPH, ceny, přepínač stavů) nahrazené
-  const visit = async ({ problem = null, pathname = "/77-samsung-qe77s95h-d13360942.htm" } = {}) => {
+  const visit = async ({ problem = null, pathname = "/77-samsung-qe77s95h-d13360942.htm", gross = null } = {}) => {
     const loaded = loadContent({
       storage: { [KEY_TV]: { original: 71241, lastUpdated: 5, conditions: OLD } },
       files: ["src/content/insights.js", "src/content/history.js", "src/content/product-panel.js"],
@@ -198,12 +202,14 @@ test("detail produktu: metaúdaje stránky se do záznamu zapíšou, jen když s
       isVatSignMissing: () => false,
       getDocumentConditions: () => NEW,
       getDocumentQuantityTiers: () => TIERS,
+      getDocumentVatRate: () => null, // Sazba DPH ze stránky neznámá – uložená zůstane
       extractAvailabilityFromDocument: () => "Skladem",
     });
-    tracker.getProductPagePrices = () => ({ original: 74990 });
+    tracker.readProductPagePrices = () => ({ original: 74990 });
     let redraws = 0;
     tracker.scheduleProductPanel = () => redraws++;
     tracker.state.product = { url: URL_TV, name: "TV", image: null };
+    tracker.state.grossPrices = gross && { url: URL_TV, ...gross };
     tracker.state.productData = structuredClone(chrome.storage.local.data[KEY_TV]);
     const ops = [];
     const run = loaded.AlzaStore.run.bind(loaded.AlzaStore);
@@ -219,15 +225,27 @@ test("detail produktu: metaúdaje stránky se do záznamu zapíšou, jen když s
   assert.ok(Array.isArray(ok.history) && ok.history.length > 0);
   assert.equal(ok.state.productSaveProblem, null);
 
-  // Nepřihlášen / ceny bez DPH: nic se nezapíše (ani metaúdaje), karta ukáže důvod
-  for (const problem of ["notifyProblemNotLogged", "notifyProblemWithoutVat"]) {
+  // Nepřihlášen / ceny bez DPH, k nimž se ceny s DPH nepodařilo zjistit: nic se nezapíše (ani metaúdaje), karta
+  // ukáže důvod
+  for (const [problem, shown] of [
+    ["notifyProblemNotLogged", "notifyProblemNotLogged"],
+    ["notifyProblemWithoutVat", "grossPriceFailed"],
+  ]) {
     const blocked = await visit({ problem });
     assert.deepEqual(blocked.ops, [], problem);
     assert.deepEqual(blocked.record, { original: 71241, lastUpdated: 5, conditions: OLD }, problem);
     assert.equal(blocked.history, undefined);
-    assert.equal(blocked.state.productSaveProblem, problem);
+    assert.equal(blocked.state.productSaveProblem, shown);
     assert.equal(blocked.redraws, 1);
   }
+
+  // Ceny bez DPH s cenami s DPH z API: zapíšou se ty s DPH, metaúdaje také převedené
+  const grossMeta = { current: "new", prices: { new: 74990, unpacked: 69990 } };
+  const converted = await visit({ problem: "notifyProblemWithoutVat", gross: { prices: { original: 74990 }, conditions: grossMeta, quantityTiers: null } });
+  assert.deepEqual(converted.ops, ["setPageMeta", "appendHistory"]);
+  assert.deepEqual(converted.record, { original: 71241, lastUpdated: 5, conditions: grossMeta });
+  assert.equal(converted.history.at(-1).p.original, 74990);
+  assert.equal(converted.state.productSaveProblem, null);
 
   // Alza vyměnila detail bez načtení stránky – adresa už patří jinému produktu, jeho přepínač stavů sem nepatří
   const moved = await visit({ pathname: "/jiny-produkt-d99.htm" });

@@ -44,11 +44,14 @@ Object.assign(AlzaPriceTracker, {
     );
   },
 
-  showCartWarning(button, conditional) {
+  // Okno upozornění u tlačítka (tady i v košíku – basket-codes.js): box se záhlavím (ikona výstrahy, nadpis, křížek),
+  // zavření křížkem, klikem mimo okno a klávesou Esc. Otevřené okno jen jedno (state.closeCartWarning). Vrací
+  // { box, header, close, open }; open(tlačítko) okno ukáže u tlačítka a začne hlídat klik mimo a Esc
+  createPopover(title) {
     this.state.closeCartWarning?.();
     const box = this.createEl("div", "alza-price-tracker-cart-warning");
     box.setAttribute("role", "dialog");
-    box.setAttribute("aria-label", this.translate("cartWarningTitle"));
+    box.setAttribute("aria-label", title);
 
     const header = this.createEl("div", "alza-price-tracker-cart-warning-header");
     const closeIcon = AlzaIcons.prepend(this.createEl("button", "alza-price-tracker-cart-warning-x"), "close");
@@ -56,10 +59,35 @@ Object.assign(AlzaPriceTracker, {
     closeIcon.setAttribute("aria-label", this.translate("cartWarningClose"));
     header.append(
       AlzaIcons.prepend(this.createEl("span", "alza-price-tracker-cart-warning-icon"), "warning", { tone: true }),
-      this.createEl("span", "alza-price-tracker-cart-warning-title", this.translate("cartWarningTitle")),
+      this.createEl("span", "alza-price-tracker-cart-warning-title", title),
       closeIcon
     );
     box.appendChild(header);
+
+    const onOutside = (event) => {
+      if (!box.contains(event.target)) close();
+    };
+    const onKey = (event) => {
+      if (event.key === "Escape") close();
+    };
+    const close = () => {
+      box.remove();
+      document.removeEventListener("mousedown", onOutside, true);
+      document.removeEventListener("keydown", onKey, true);
+      this.state.closeCartWarning = null;
+    };
+    this.state.closeCartWarning = close;
+    closeIcon.addEventListener("click", close);
+    const open = (button) => {
+      document.addEventListener("mousedown", onOutside, true);
+      document.addEventListener("keydown", onKey, true);
+      this.placePopover(box, button);
+    };
+    return { box, header, close, open };
+  },
+
+  showCartWarning(button, conditional) {
+    const { box, header, close, open } = this.createPopover(this.translate("cartWarningTitle"));
 
     const list = this.createEl("ul", "alza-price-tracker-cart-warning-list");
     conditional.forEach(({ item, condition, code }) => {
@@ -72,10 +100,12 @@ Object.assign(AlzaPriceTracker, {
       const chip = this.createEl("span", "alza-price-tracker-cart-warning-chip");
       const dot = this.createEl("span", "alza-price-tracker-cart-warning-dot");
       dot.style.background = this.getHistoryColor(condition.type);
-      chip.append(dot, `${this.translate(`type_${condition.type}`)} · ${this.formatPrice(condition.price)}`);
+      // Sazbou DPH produktu řádku (ceny bez DPH – volba v účtu Alzy)
+      const rate = this.getItemData(item)?.vatRate ?? undefined;
+      chip.append(dot, `${this.translate(`type_${condition.type}`)} · ${this.formatPrice(condition.price, rate)}`);
       prices.appendChild(chip);
       if (condition.regular) {
-        prices.appendChild(this.createEl("span", "alza-price-tracker-cart-warning-regular", this.translate("cartWarningRegular", this.formatPrice(condition.regular))));
+        prices.appendChild(this.createEl("span", "alza-price-tracker-cart-warning-regular", this.translate("cartWarningRegular", this.formatPrice(condition.regular, rate))));
       }
       row.appendChild(prices);
       if (hasCode) row.appendChild(this.createCodeRow(code));
@@ -102,19 +132,6 @@ Object.assign(AlzaPriceTracker, {
     actions.append(closeButton, proceedButton);
     box.appendChild(actions);
 
-    const onOutside = (event) => {
-      if (!box.contains(event.target)) close();
-    };
-    const onKey = (event) => {
-      if (event.key === "Escape") close();
-    };
-    const close = () => {
-      box.remove();
-      document.removeEventListener("mousedown", onOutside, true);
-      document.removeEventListener("keydown", onKey, true);
-      this.state.closeCartWarning = null;
-    };
-    this.state.closeCartWarning = close;
     // Vložení Alzinou cestou (původní tlačítko) – bez kódu
     const addPlain = () => {
       close();
@@ -125,7 +142,6 @@ Object.assign(AlzaPriceTracker, {
         this.state.cartWarningBypass = false;
       }
     };
-    closeIcon.addEventListener("click", close);
     if (!withCode) {
       closeButton.addEventListener("click", close);
       proceedButton.addEventListener("click", addPlain);
@@ -153,10 +169,7 @@ Object.assign(AlzaPriceTracker, {
         }
       });
     }
-    document.addEventListener("mousedown", onOutside, true);
-    document.addEventListener("keydown", onKey, true);
-
-    this.placePopover(box, button);
+    open(button);
     proceedButton.focus();
   },
 
@@ -209,7 +222,7 @@ Object.assign(AlzaPriceTracker, {
       addFreeAccessories: false,
     };
     // Firefox: content.fetch posílá požadavek jako stránka Alzy (původ, cookies); Chrome to dělá i obyčejný fetch
-    const pageFetch = typeof content !== "undefined" && typeof content?.fetch === "function" ? content.fetch.bind(content) : fetch;
+    const pageFetch = AlzaCore.getPageFetch();
     let response;
     try {
       response = await pageFetch(`${window.location.origin}/Services/EShopService.svc/OrderCommodity`, {

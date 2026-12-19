@@ -395,6 +395,32 @@ test("findPromoPriceElement: „Koupit s kódem“ se najde u všech typů slevo
   assert.equal(AlzaCore.listingCouponTypes.discountcoupon, "discount");
 });
 
+test("extractPricesFromDocument: ikona ceny jen z jejího řádku – kód bez obrázku nemá ikonu cashbacku", () => {
+  // Detail 77" Samsung QE77S95H: „Koupit s kódem ALZADNY25“ (kupón jako vložené SVG), pod ním „Cena s CashBack“ s obrázkem
+  const cashbackIcon = "https://image.alza.cz/Foto/CommodityIcons/discount/cashback.svg";
+  const row = (price, icon) => ({
+    textContent: "",
+    querySelector: (selector) =>
+      selector === ".promo-action-prices__price" ? { textContent: price }
+      : selector === ".promo-action-prices__icon" && icon ? { getAttribute: (name) => (name === "src" ? icon : null) }
+      : null,
+  });
+  const rows = { discountcoupon: row("69 990,-", null), cashback: row("59 990,-", cashbackIcon) };
+  const doc = {
+    querySelector: (selector) => {
+      if (selector === ".promo-action-prices__icon") return { getAttribute: () => cashbackIcon }; // první obrázek na stránce
+      const type = Object.keys(rows).find((key) => selector.split(",").includes(`.promo-action-prices__row[data-type="${key}"]`));
+      return type ? rows[type] : null;
+    },
+    querySelectorAll: () => [],
+  };
+  const prices = plain(AlzaCore.extractPricesFromDocument(doc));
+  assert.equal(prices.discount.price, 69990);
+  assert.equal(prices.discount.icon, null);
+  assert.equal(prices.cashback.price, 59990);
+  assert.equal(prices.cashback.icon, cashbackIcon);
+});
+
 test("parseOrderPurchases: koupené zboží z detailu objednávky, zrušené ne", () => {
   const detail = { parts: [{ created: "2026-11-05T19:27:53.69Z", items: [
     { commodityId: 13583950, commodityName: "OPPO Find X10", commodityUrl: "/oppo-find-x10-d13583950.htm", pricePerItem: "31 490 Kč/ks", count: 2, status: "Vyzvednuto" },
@@ -745,12 +771,38 @@ test("getListingParameter: kapacita z popisku dlaždice – úložiště, RAM, p
   assert.equal(parameter("Kingston", "Operačná pamäť – 2× 16 GB v balení").quantity, 32);
   assert.equal(parameter("Kingston", "Operační paměť - 1x16GB, typ DDR4").quantity, 16);
   assert.equal(parameter("Kingston", "RAM memória - 2 × 16GB a csomagban").quantity, 32);
-  // Powerbanky za 1000 mAh; bez kapacity v popisku nic
-  assert.deepEqual(parameter("Swissten", "Powerbanka bezdrátová 20000 mAh - MagSafe, celkový výkon 20 W"), { quantity: 20, unit: "1000 mAh", amount: 20000, amountUnit: "mAh" });
+  // Powerbanky za 1000 mAh, s kapacitou ve Wh při 3,6 V (srovnání se stanicemi)
+  assert.deepEqual(parameter("Swissten", "Powerbanka bezdrátová 20000 mAh - MagSafe, celkový výkon 20 W"), { quantity: 20, unit: "1000 mAh", amount: 20000, amountUnit: "mAh", energyWh: 72 });
   assert.equal(parameter("Hama", "Power bank 10000 mAh - 45 W teljes teljesítmény").quantity, 10);
-  assert.equal(parameter("AlzaPower Parade 10000mAh", "Powerbanka - s podporou rychlonabíjení, 2× USB-C a 1× USB-A"), null);
+  // Kapacita dál v popisku (do první čárky) nebo jen v názvu (AlzaPower), i bez pomlčky za druhem zboží (issue #6)
+  assert.equal(parameter("Mobile Origin Qi2", "Powerbanka - 10000 mAh s bezpečnější semi-solid technologií baterie, která").quantity, 10);
+  assert.equal(parameter("Powerness Hiker U65", "Power Bank - kapacita 15 000 mAh, výstupy 2× USB-A (22,5 W)").quantity, 15);
+  assert.equal(parameter("Viking VIDAR I", "Powerbanka - 38 400 mAh, rychlonabíjení 30 W, 4 nebo více výstupů").quantity, 38.4);
+  assert.deepEqual(parameter("AlzaPower Parade 10000mAh Power Delivery (22,5W) bílá", "Powerbanka - s podporou rychlonabíjení, 2× USB-C a 1× USB-A"), { quantity: 10, unit: "1000 mAh", amount: 10000, amountUnit: "mAh", energyWh: 36 });
+  assert.equal(parameter("AlzaPower Onyx 5000mAh černá", "Powerbanka 2xUSB-A (max 2A), 1x vstup MicroUSB, 6-násobná bezpečnostní ochrana").quantity, 5);
+  assert.equal(parameter("Compass Powerbanka 16.000 mAh", "Powerbanka - s funkcí startování").quantity, 16);
+  // Kapacita za čárkou je jiný údaj (nabije telefon s baterií…) – bez kapacity v názvu nic
+  assert.equal(parameter("Powerbanka", "Powerbanka - USB-C, nabije telefon s baterií 3000 mAh"), null);
+  // Balení více kusů ne – cena za 1000 mAh jednoho kusu by klamala
+  assert.equal(parameter("Powerbanka 2 ks 5000mAh", "Powerbanka - USB-C, 2 ks v balení"), null);
+  // Issue #6 (2. kolo): sady s powerbankou (kapacita v závorce za ní, cena za celou sadu – set), startovací zdroje
+  // (mAh nebo Wh v názvu), popisek rovnou kapacitou a powerbanka v Ah – s napětím nářadí přes Wh
+  assert.deepEqual(parameter("AlzaPower City Explorer černá", "Set - obsahuje powerbanku (10 000 mAh, Li-Pol, 1× USB-C) a nabíječku (GaN, 1× USB-C)"), { quantity: 10, unit: "1000 mAh", amount: 10000, amountUnit: "mAh", energyWh: 36, set: true });
+  assert.equal(parameter("AlzaPower Compact Explorer černá", "Set - obsahuje powerbanku (Li-ion, 5 000 mAh (18 Wh, 3,6 V), s podporou rychlonabíjení").quantity, 5);
+  assert.equal(parameter("AlzaPower Travel Buddy US bílá", "Set - obsahuje powerbanku (2× USB-C, výkon až 22,5 W, Li-pol, 20 000 mAh (75 Wh), displej), nabíječku (GaN, 65 W)").quantity, 20);
+  assert.equal(parameter("Sada kabelů", "Set - obsahuje kabel USB-C (1 m) a redukci"), null);
+  assert.equal(parameter("4smarts Jump Starter PitStop+ 8800mAh", "Startovací zdroj - výstup USB-A a konektor pro start vozidla").quantity, 8.8);
+  assert.equal(parameter("Compass Powerbanka s funkcí Smart Jump Starter, 16.000 mAh, 2000 A", "Startovací zdroj - výstup USB-A").quantity, 16);
+  assert.deepEqual(parameter("Sandberg Startovací zdroj 420-98, 12V, 2000A, 37Wh", "Startovací zdroj - startovací proud 2000 A, výstup USB-A"), { quantity: 37, unit: "Wh", amount: 37, amountUnit: "Wh", energyWh: 37 });
+  assert.equal(parameter("Startovací zdroj", "Startovací zdroj - startovací proud 2000 A"), null);
+  assert.deepEqual(parameter("Epico powerbanka pro Apple Watch - stříbrná", "5200 mAh - Qi (1, generace), 1 výstup: 1× USB-A"), { quantity: 5.2, unit: "1000 mAh", amount: 5200, amountUnit: "mAh", energyWh: 18.72 });
+  assert.equal(parameter("Kabel 3 m", "3000 mAh - kabel"), null, "popisek kapacitou, ale bez powerbanky v názvu");
+  assert.deepEqual(parameter("BLACK+DECKER USB baterie 12V (1,5 Ah)", "Powerbanka 1,5 Ah - 1 výstup: 1× USB-A"), { quantity: 5, unit: "1000 mAh", amount: 1.5, amountUnit: "Ah", energyWh: 18, voltage: 12, converted: { amount: 5000, unit: "mAh" } });
+  assert.deepEqual(parameter("Powerbanka 10 Ah", "Powerbanka 10 Ah - 2× USB-A, výstup 5 V/2 A"), { quantity: 10, unit: "1000 mAh", amount: 10000, amountUnit: "mAh", energyWh: 36 });
+  // Jiné mAh (baterie do notebooku 10,8 V) bez Wh – se stanicemi srovnávat nejdou
+  assert.equal(parameter("Baterie do notebooku", "Baterie pro notebook 4400 mAh - Li-Ion, 10,8 V").energyWh, undefined);
   // Nabíjecí stanice ve Wh – "4" z "LiFePo4" není kapacita, mezera = oddělovač tisíců
-  assert.deepEqual(parameter("Anker SOLIX C300X", "Nabíjecí stanice - baterie LiFePo4 o kapacitě 288 Wh, nabíjecí výkon ze sítě 330 W"), { quantity: 288, unit: "Wh", amount: 288, amountUnit: "Wh" });
+  assert.deepEqual(parameter("Anker SOLIX C300X", "Nabíjecí stanice - baterie LiFePo4 o kapacitě 288 Wh, nabíjecí výkon ze sítě 330 W"), { quantity: 288, unit: "Wh", amount: 288, amountUnit: "Wh", energyWh: 288 });
   assert.equal(parameter("Anker", "Nabíjacia stanica – batéria LiFePO4 288 Wh, výkon 300 W").quantity, 288);
   assert.equal(parameter("Anker", "Prídavná batéria – 2 048 Wh, LiFePO4").quantity, 2048);
   assert.equal(parameter("Anker", "Hordozható töltőállomás - LiFePO4 akkumulátor 1024 Wh kapacitás, 1800 W").quantity, 1024);
@@ -771,6 +823,28 @@ test("getListingParameter: kde kapacita cenu neurčuje, nic nevrací", () => {
   assert.equal(parameter("Synology DS225+", "NAS - pro domácnosti, 2 pozice, RAM 2 GB"), null);
   assert.equal(parameter("Něco", ""), null);
   assert.equal(parameter(null, null), null);
+});
+
+test("getBatteryParameter / getBatteryUnit: powerbanky a stanice v jednotce většiny výpisu přes 3,6 V (issue #6)", () => {
+  const station = AlzaCore.getListingParameter("Anker SOLIX C300X", "Nabíjecí stanice - baterie LiFePo4 o kapacitě 288 Wh");
+  const powerBank = AlzaCore.getListingParameter("Swissten", "Powerbanka 20000 mAh - MagSafe");
+  // Stanice 288 Wh ve výpisu powerbanek = 80 000 mAh: 6 730 Kč / 80 = 84,13 Kč/1000 mAh
+  assert.deepEqual(plain(AlzaCore.getBatteryParameter(station, "1000 mAh")), { quantity: 80, unit: "1000 mAh", amount: 288, amountUnit: "Wh", energyWh: 288, converted: { amount: 80000, unit: "mAh" } });
+  assert.deepEqual(plain(AlzaCore.getBatteryParameter(powerBank, "Wh")).converted, { amount: 72, unit: "Wh" });
+  assert.equal(AlzaCore.getBatteryParameter(powerBank, "Wh").quantity, 72);
+  // Stejná jednotka, neznámá jednotka a parametr bez Wh beze změny
+  assert.equal(AlzaCore.getBatteryParameter(station, "Wh"), station);
+  assert.equal(AlzaCore.getBatteryParameter(station, null), station);
+  const disk = AlzaCore.getListingParameter("Samsung", "SSD disk 4000 GB - M.2");
+  assert.equal(AlzaCore.getBatteryParameter(disk, "Wh"), disk);
+  assert.equal(AlzaCore.getBatteryParameter(null, "Wh"), null);
+
+  assert.equal(AlzaCore.getBatteryUnit({ "1000 mAh": 420, Wh: 1 }), "1000 mAh");
+  assert.equal(AlzaCore.getBatteryUnit({ "1000 mAh": 2, Wh: 30 }, "1000 mAh"), "Wh");
+  assert.equal(AlzaCore.getBatteryUnit({ "1000 mAh": 3, Wh: 3 }, "Wh"), "Wh"); // Shoda – jednotka zůstává
+  assert.equal(AlzaCore.getBatteryUnit({ "1000 mAh": 3, Wh: 3 }), "1000 mAh");
+  assert.equal(AlzaCore.getBatteryUnit({}, null), null);
+  assert.equal(AlzaCore.getBatteryUnit({}, "Wh"), "Wh");
 });
 
 test("formatParameterPrice: od stovky bez desetinných míst, měna a jednotka podle domény", () => {
@@ -1246,4 +1320,12 @@ test("stripInlineHandlers: odstraní on* atributy z tagů, hodnoty a skripty nec
   assert.ok(out.includes(`data-on="1"`) && out.includes(`one-time="y"`));
   assert.ok(out.includes(`{"isUserLogged":true}`) && out.includes(`schema.org/InStock`));
   assert.equal(AlzaCore.stripInlineHandlers(null), "");
+});
+
+test("návrh čistky: ukáže se, jen když je navržených víc než při skrytí", () => {
+  assert.equal(AlzaCore.isCleanupShown(undefined), false);
+  assert.equal(AlzaCore.isCleanupShown({ count: 0 }), false);
+  assert.equal(AlzaCore.isCleanupShown({ count: 1 }), true);
+  assert.equal(AlzaCore.isCleanupShown({ count: 3, hiddenCount: 3 }), false);
+  assert.equal(AlzaCore.isCleanupShown({ count: 4, hiddenCount: 3 }), true);
 });

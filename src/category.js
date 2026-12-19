@@ -3,10 +3,12 @@
 //    všechny (akce, Black Friday) – AlzaPlus+ ani slevový kód do ní nezahrne, ani když členovi AlzaPlus+ ukáže
 //    jeho cenu jako hlavní. Před Alzinu cenu za jednotku doplní přepočet z nejnižší ceny v boxu produktu
 //    a v liště řazení podle skutečné ceny.
-// 2) Filtr slev (volba categoryDiscountFilter, všechny výpisy): „Sleva aspoň X %“, „Jen s kupónem“, „S množstevní slevou“
-//    a „Jen hlídané“ (atribut z listing-memory.js) –
+// 2) Filtr slev (volba categoryDiscountFilter, všechny výpisy): „Sleva aspoň X %“, „S množstevní slevou“,
+//    „Jen hlídané“ (atribut z listing-memory.js) a „Typ ceny“ (Moje sleva, Cenová bomba, AlzaPlus+… – jen podle
+//    toho, co Alza na dlaždici ukazuje, AlzaCore.getListingPriceTypes; issue #7) –
 //    sleva z nejnižší ceny k zaplacení proti obvyklé ceně z historie, jinak proti přeškrtnuté ceně
-//    (AlzaCore.getListingDiscount). Nevyhovující produkty jen skryje, DOM Alzy zůstává.
+//    (AlzaCore.getListingDiscount). Nevyhovující produkty jen skryje, DOM Alzy zůstává. Se stejnou volbou
+//    u Super ceny a Cenové bomby procento slevy v nadpisu boxu („Cenová bomba -10 %“ z „Ušetříte 7 300,-“).
 // Řazení nejdřív načte výpis (Alzino "24 dalších…", po dávkách ~500); filtr sám jen výpis do autoLoadMaxItems
 const AlzaUnitPrice = {
   selectors: {
@@ -50,6 +52,9 @@ const AlzaUnitPrice = {
   // Hlídaný produkt (samostatně, v hlídaném seznamu, po nákupu, s cílovou cenou) – nastavuje listing-memory.js stejně
   // jako skrytí; filtr „Jen hlídané“ ho čte
   watchedAttribute: "data-alza-price-tracker-watched",
+  savePercentClass: "alza-price-tracker-save-percent", // „ -10 %“ v nadpisu boxu Super ceny a Cenové bomby
+  // Části stavu (getStatusParts), které patří do nápovědy ikonky (i): null = celá část, text = klíč vysvětlení k ní
+  statusHints: { filterNarrow: null, filterPartial: "filterPartialHint", filterPartialUnknown: "filterPartialUnknownHint" },
 
   translations: {
     cz: {
@@ -57,6 +62,10 @@ const AlzaUnitPrice = {
       withCode: "se slevovým kódem",
       unitPriceHint: "Alza počítá cenu za jednotku z ceny bez AlzaPlus+ a slevových kódů.\n{0} / {1} = {2}",
       parameterHint: "AllyZap: přepočet z nejnižší ceny, kterou zaplatíte (i s AlzaPlus+ a slevovým kódem).\n{0} / {1} = {2}",
+      parameterConverted: "{0} ({1} při {2} V)",
+      parameterFrom: "od {0}",
+      parameterFromHint: "Cena „od …“ je cena za kus při množstevní slevě (při nákupu více kusů).",
+      parameterSet: "Cena za celou sadu (powerbanka i příslušenství).",
       // Štítek ceny provozu podle počtu let: 1 rok / 2–4 roky / 5 a více let
       energyLabelOne: "provoz 1 rok: {1}",
       energyLabelFew: "provoz {0} roky: {1}",
@@ -88,15 +97,37 @@ const AlzaUnitPrice = {
       discountAll: "vše",
       discountMin: "aspoň {0} %",
       discountHint: "Sleva z nejnižší ceny, kterou zaplatíte (i s AlzaPlus+ a slevovým kódem). U produktů s historií cen proti obvyklé ceně, u ostatních proti přeškrtnuté ceně Alzy. Výpis do 500 produktů načte celý, větší filtruje jen načtené – zužte ho filtry Alzy.",
-      couponOnly: "Jen s kupónem",
-      couponOnlyHint: "Jen produkty s cenou s AlzaPlus+ nebo se slevovým kódem",
+      // Filtr „Typ ceny“ (AlzaCore.listingPriceTypes) – podle toho, co Alza na kartě produktu ukazuje
+      priceTypes: "Typ ceny",
+      priceTypesHint: "Jen produkty s vybraným typem ceny, jak ho Alza ukazuje na kartě. Více zaškrtnutých – stačí kterýkoli z nich.",
+      priceType_benefit: "Moje sleva",
+      priceTypeHint_benefit: "Sleva vaší cenové hladiny (Benefit, Gold, Silver, Bronze…) – Alza ji ukazuje jen vám. U ceny s AlzaPlus+ ji Alza na kartě neukazuje.",
+      priceType_bomb: "Cenová bomba",
+      priceTypeHint_bomb: "Produkty s cenou Cenová bomba",
+      priceType_super: "Super cena",
+      priceTypeHint_super: "Produkty se Super cenou",
+      priceType_discount: "Zlevněno",
+      priceTypeHint_discount: "Zlevněné produkty s přeškrtnutou cenou",
+      priceType_blackfriday: "Black Friday",
+      priceTypeHint_blackfriday: "Produkty s cenou Black Friday",
+      priceType_alzaplus: "AlzaPlus+",
+      priceTypeHint_alzaplus: "Produkty s cenou s AlzaPlus+ (v cenovém boxu nebo pod názvem)",
+      priceType_code: "Slevový kód",
+      priceTypeHint_code: "Produkty s nabídkou „Koupit s kódem…“",
+      priceType_cashback: "Cashback",
+      priceTypeHint_cashback: "Produkty s cashbackem",
+      savePercent: "-{0} %",
+      savePercentHint: "AllyZap: sleva spočítaná z „Ušetříte {0}“ proti ceně před slevou {1}.",
       bulkOnly: "S množstevní slevou",
       bulkOnlyHint: "Jen produkty s množstevní slevou Alzy „Kup víc, zaplať míň“ – při více kusech je kus levnější",
       watchedOnly: "Jen hlídané",
       watchedOnlyHint: "Jen produkty, které hlídáte – samostatně, v hlídaném seznamu, po nákupu nebo s cílovou cenou",
       filterStatus: "Vyhovuje {0} z {1}",
-      filterPartial: "Vyhovuje {0} z {1} načtených (výpis má {2})",
-      filterPartialUnknown: "Vyhovuje {0} z {1} načtených (výpis pokračuje)",
+      // Stav filtru: výsledek v textu, vysvětlení (zbytek výpisu, zúžení filtry Alzy) v ikonce (i) – statusHints
+      filterPartial: "Vyhovuje {0} z {1} načtených",
+      filterPartialUnknown: "Vyhovuje {0} z {1} načtených",
+      filterPartialHint: "Výpis má {2} produktů.",
+      filterPartialUnknownHint: "Výpis pokračuje.",
       filterNarrow: "Pro výběr ze všech zužte výpis filtry Alzy (do 500 produktů).",
       energyFetchText: "Televize a monitory mají spotřebu jen na stránce produktu – bez ceny provozu: {0}",
       energyFetchButton: "Spočítat provoz ({0})",
@@ -111,6 +142,10 @@ const AlzaUnitPrice = {
       withCode: "so zľavovým kódom",
       unitPriceHint: "Alza počíta cenu za jednotku z ceny bez AlzaPlus+ a zľavových kódov.\n{0} / {1} = {2}",
       parameterHint: "AllyZap: prepočet z najnižšej ceny, ktorú zaplatíte (aj s AlzaPlus+ a zľavovým kódom).\n{0} / {1} = {2}",
+      parameterConverted: "{0} ({1} pri {2} V)",
+      parameterFrom: "od {0}",
+      parameterFromHint: "Cena „od …“ je cena za kus pri množstevnej zľave (pri nákupe viacerých kusov).",
+      parameterSet: "Cena za celú sadu (powerbanka aj príslušenstvo).",
       energyLabelOne: "prevádzka 1 rok: {1}",
       energyLabelFew: "prevádzka {0} roky: {1}",
       energyLabelMany: "prevádzka {0} rokov: {1}",
@@ -140,15 +175,35 @@ const AlzaUnitPrice = {
       discountAll: "všetko",
       discountMin: "aspoň {0} %",
       discountHint: "Zľava z najnižšej ceny, ktorú zaplatíte (aj s AlzaPlus+ a zľavovým kódom). Pri produktoch s históriou cien voči obvyklej cene, pri ostatných voči prečiarknutej cene Alzy. Výpis do 500 produktov načíta celý, väčší filtruje len načítané – zúžte ho filtrami Alzy.",
-      couponOnly: "Len s kupónom",
-      couponOnlyHint: "Len produkty s cenou s AlzaPlus+ alebo so zľavovým kódom",
+      priceTypes: "Typ ceny",
+      priceTypesHint: "Len produkty s vybraným typom ceny, ako ho Alza ukazuje na karte. Viac zaškrtnutých – stačí ktorýkoľvek z nich.",
+      priceType_benefit: "Moja zľava",
+      priceTypeHint_benefit: "Zľava vašej cenovej hladiny (Benefit, Gold, Silver, Bronze…) – Alza ju ukazuje len vám. Pri cene s AlzaPlus+ ju Alza na karte neukazuje.",
+      priceType_bomb: "Cenová bomba",
+      priceTypeHint_bomb: "Produkty s cenou Cenová bomba",
+      priceType_super: "Super cena",
+      priceTypeHint_super: "Produkty so Super cenou",
+      priceType_discount: "Zlacnené",
+      priceTypeHint_discount: "Zlacnené produkty s prečiarknutou cenou",
+      priceType_blackfriday: "Black Friday",
+      priceTypeHint_blackfriday: "Produkty s cenou Black Friday",
+      priceType_alzaplus: "AlzaPlus+",
+      priceTypeHint_alzaplus: "Produkty s cenou s AlzaPlus+ (v cenovom boxe alebo pod názvom)",
+      priceType_code: "Zľavový kód",
+      priceTypeHint_code: "Produkty s ponukou „Kúpiť s kódom…“",
+      priceType_cashback: "Cashback",
+      priceTypeHint_cashback: "Produkty s cashbackom",
+      savePercent: "-{0} %",
+      savePercentHint: "AllyZap: zľava vypočítaná z „Ušetríte {0}“ voči cene pred zľavou {1}.",
       bulkOnly: "S množstevnou zľavou",
       bulkOnlyHint: "Len produkty s množstevnou zľavou Alzy „Kúp viac, zaplať menej“ – pri viacerých kusoch je kus lacnejší",
       watchedOnly: "Len sledované",
       watchedOnlyHint: "Len produkty, ktoré sledujete – samostatne, v sledovanom zozname, po nákupe alebo s cieľovou cenou",
       filterStatus: "Vyhovuje {0} z {1}",
-      filterPartial: "Vyhovuje {0} z {1} načítaných (výpis má {2})",
-      filterPartialUnknown: "Vyhovuje {0} z {1} načítaných (výpis pokračuje)",
+      filterPartial: "Vyhovuje {0} z {1} načítaných",
+      filterPartialUnknown: "Vyhovuje {0} z {1} načítaných",
+      filterPartialHint: "Výpis má {2} produktov.",
+      filterPartialUnknownHint: "Výpis pokračuje.",
       filterNarrow: "Na výber zo všetkých zúžte výpis filtrami Alzy (do 500 produktov).",
       energyFetchText: "Televízory a monitory majú spotrebu len na stránke produktu – bez ceny prevádzky: {0}",
       energyFetchButton: "Spočítať prevádzku ({0})",
@@ -163,6 +218,10 @@ const AlzaUnitPrice = {
       withCode: "kuponkóddal",
       unitPriceHint: "Az Alza az egységárat az AlzaPlus+ és kuponkódok nélküli árból számolja.\n{0} / {1} = {2}",
       parameterHint: "AllyZap: a legalacsonyabb fizetendő árból számolva (AlzaPlus+-szal és kuponkóddal együtt).\n{0} / {1} = {2}",
+      parameterConverted: "{0} ({1} {2} V-on)",
+      parameterFrom: "{0}-tól",
+      parameterFromHint: "A „-tól” ár mennyiségi kedvezménnyel érvényes darabár (több darab vásárlásakor).",
+      parameterSet: "A teljes szett ára (powerbank és tartozékok).",
       energyLabelOne: "üzemeltetés 1 évre: {1}",
       energyLabelFew: "üzemeltetés {0} évre: {1}",
       energyLabelMany: "üzemeltetés {0} évre: {1}",
@@ -192,15 +251,35 @@ const AlzaUnitPrice = {
       discountAll: "mind",
       discountMin: "legalább {0} %",
       discountHint: "Kedvezmény a legalacsonyabb fizetendő árból (AlzaPlus+-szal és kuponkóddal együtt). Árelőzménnyel rendelkező termékeknél a szokásos árhoz, a többinél az Alza áthúzott árához képest. 500 termékig a teljes listát betölti, nagyobbnál csak a betöltötteket szűri – szűkítse az Alza szűrőivel.",
-      couponOnly: "Csak kuponnal",
-      couponOnlyHint: "Csak AlzaPlus+ vagy kuponkódos árral rendelkező termékek",
+      priceTypes: "Ár típusa",
+      priceTypesHint: "Csak a kiválasztott ártípusú termékek, ahogy az Alza a termékkártyán mutatja. Több bejelölve – bármelyik elég.",
+      priceType_benefit: "Saját kedvezmény",
+      priceTypeHint_benefit: "Az Ön árszintjének kedvezménye (Benefit, Gold, Silver, Bronze…) – az Alza csak Önnek mutatja. AlzaPlus+ árnál a kártyán nem látszik.",
+      priceType_bomb: "Árbomba",
+      priceTypeHint_bomb: "Árbomba árú termékek",
+      priceType_super: "Szuper ár",
+      priceTypeHint_super: "Szuper árú termékek",
+      priceType_discount: "Leárazva",
+      priceTypeHint_discount: "Leárazott termékek áthúzott árral",
+      priceType_blackfriday: "Black Friday",
+      priceTypeHint_blackfriday: "Black Friday árú termékek",
+      priceType_alzaplus: "AlzaPlus+",
+      priceTypeHint_alzaplus: "AlzaPlus+ árral rendelkező termékek (az árdobozban vagy a név alatt)",
+      priceType_code: "Kuponkód",
+      priceTypeHint_code: "Kuponkóddal vásárolható termékek",
+      priceType_cashback: "Cashback",
+      priceTypeHint_cashback: "Cashbackkel rendelkező termékek",
+      savePercent: "-{0}%",
+      savePercentHint: "AllyZap: a megtakarításból ({0}) számolt kedvezmény a kedvezmény előtti árhoz ({1}) képest.",
       bulkOnly: "Mennyiségi kedvezménnyel",
       bulkOnlyHint: "Csak az Alza mennyiségi kedvezményével kínált termékek – több darabnál olcsóbb a darabár",
       watchedOnly: "Csak figyeltek",
       watchedOnlyHint: "Csak a figyelt termékek – külön, figyelt listában, vásárlás után vagy célárral",
       filterStatus: "{0} / {1} megfelel",
-      filterPartial: "{0} / {1} betöltött megfelel (a lista {2} tételes)",
-      filterPartialUnknown: "{0} / {1} betöltött megfelel (a lista folytatódik)",
+      filterPartial: "{0} / {1} betöltött megfelel",
+      filterPartialUnknown: "{0} / {1} betöltött megfelel",
+      filterPartialHint: "A lista {2} tételes.",
+      filterPartialUnknownHint: "A lista folytatódik.",
       filterNarrow: "A teljes lista szűréséhez szűkítse az Alza szűrőivel (legfeljebb 500 termékre).",
       energyFetchText: "A tévék és monitorok fogyasztása csak a termékoldalon szerepel – üzemeltetési költség nélkül: {0}",
       energyFetchButton: "Üzemeltetés kiszámítása ({0})",
@@ -215,6 +294,10 @@ const AlzaUnitPrice = {
       withCode: "with a discount code",
       unitPriceHint: "Alza calculates the unit price from the price without AlzaPlus+ and discount codes.\n{0} / {1} = {2}",
       parameterHint: "AllyZap: calculated from the lowest price you pay (including AlzaPlus+ and discount codes).\n{0} / {1} = {2}",
+      parameterConverted: "{0} ({1} at {2} V)",
+      parameterFrom: "from {0}",
+      parameterFromHint: "The “from” price is the per-item price with a quantity discount (when buying more items).",
+      parameterSet: "Price of the whole set (power bank and accessories).",
       energyLabelOne: "running cost, 1 year: {1}",
       energyLabelFew: "running cost, {0} years: {1}",
       energyLabelMany: "running cost, {0} years: {1}",
@@ -244,15 +327,35 @@ const AlzaUnitPrice = {
       discountAll: "all",
       discountMin: "at least {0} %",
       discountHint: "Discount from the lowest price you pay (including AlzaPlus+ and discount codes). Products with price history are compared with the usual price, others with Alza's crossed-out price. Listings up to 500 products are loaded whole, larger ones filter only the loaded products – narrow them with Alza's filters.",
-      couponOnly: "Coupon only",
-      couponOnlyHint: "Only products with an AlzaPlus+ or discount code price",
+      priceTypes: "Price type",
+      priceTypesHint: "Only products with the selected price type, as Alza shows it on the product card. Several ticked – any of them is enough.",
+      priceType_benefit: "My discount",
+      priceTypeHint_benefit: "The discount of your price level (Benefit, Gold, Silver, Bronze…) – Alza shows it only to you. With an AlzaPlus+ price Alza doesn't show it on the card.",
+      priceType_bomb: "Price bomb",
+      priceTypeHint_bomb: "Products with a Price bomb price",
+      priceType_super: "Super price",
+      priceTypeHint_super: "Products with a Super price",
+      priceType_discount: "Discounted",
+      priceTypeHint_discount: "Discounted products with a crossed-out price",
+      priceType_blackfriday: "Black Friday",
+      priceTypeHint_blackfriday: "Products with a Black Friday price",
+      priceType_alzaplus: "AlzaPlus+",
+      priceTypeHint_alzaplus: "Products with an AlzaPlus+ price (in the price box or below the name)",
+      priceType_code: "Discount code",
+      priceTypeHint_code: "Products offered “Buy with code…”",
+      priceType_cashback: "Cashback",
+      priceTypeHint_cashback: "Products with cashback",
+      savePercent: "-{0}%",
+      savePercentHint: "AllyZap: discount calculated from the saving ({0}) against the price before the discount, {1}.",
       bulkOnly: "Volume discount",
       bulkOnlyHint: "Only products with an Alza volume discount – more pieces, lower price per piece",
       watchedOnly: "Watched only",
       watchedOnlyHint: "Only products you watch – on their own, in a watched list, after purchase or with a target price",
       filterStatus: "{0} of {1} match",
-      filterPartial: "{0} of {1} loaded match (the listing has {2})",
-      filterPartialUnknown: "{0} of {1} loaded match (the listing continues)",
+      filterPartial: "{0} of {1} loaded match",
+      filterPartialUnknown: "{0} of {1} loaded match",
+      filterPartialHint: "The listing has {2} products.",
+      filterPartialUnknownHint: "The listing continues.",
       filterNarrow: "To filter all of them, narrow the listing with Alza's filters (to 500 products).",
       energyFetchText: "TVs and monitors list their consumption only on the product page – without running cost: {0}",
       energyFetchButton: "Calculate running cost ({0})",
@@ -270,9 +373,15 @@ const AlzaUnitPrice = {
     scheduled: false,
     rendered: new WeakMap(), // Box produktu → { signature, shown, sortKey } posledního přepočtu
     parameters: new WeakMap(), // Box produktu → { text, parameter, energy } – hlavní parametr / spotřeba z názvu a popisku (updateParameterItem)
+    batteryUnit: null, // Jednotka kapacity většiny powerbanek a stanic ve výpisu ("1000 mAh" | "Wh"; AlzaCore.getBatteryUnit)
     // Cena provozu (volba energyCost): cena elektřiny za kWh v měně domény, počet let a cyklů týdně z nastavení
     energy: { enabled: false, price: 0, years: 10, cyclesPerWeek: 4 },
     energyCache: {}, // Spotřeba ze stránek produktů (storageKeys.energy) – televize a monitory
+    overrides: {}, // Ručně zadaná kapacita / spotřeba (storageKeys.unitOverrides – AlzaUnitEditor)
+    // Druh ceny za jednotku, který má aspoň polovina výpisu ("battery" | "storage" | "energy" | null) – dlaždice bez
+    // údaje pak dostanou odkaz „+ doplnit …“; storageUnit = jednotka úložiště většiny výpisu ("TB" | "GB")
+    listFamily: null,
+    storageUnit: null,
     // „Spočítat provoz“: failed = false | "refused" (Alza odmítla – 403 / 429) | "errors" (stránky nejdou načíst);
     // anchor = první box výpisu, pro který běh proběhl (po výměně výpisu Alzou se stav zahodí); pausedUntil = čas,
     // do kterého je tlačítko po odmítnutí vypnuté
@@ -280,8 +389,12 @@ const AlzaUnitPrice = {
     energyCandidates: new WeakMap(), // Box produktu → { href, text, candidate, url } – výpočet z názvu a popisku jednou (getEnergyCandidates)
     load: { loading: false, failed: false, autoAnchor: null }, // Načítání celého výpisu (řazení i filtr)
     sort: { active: false, anchor: null }, // anchor = box z řazeného výpisu
-    filter: { min: 0, coupon: false, bulk: false, watched: false }, // Filtr: aspoň min % slevy, jen s kupónem, jen s množstevní slevou, jen hlídané
+    // Filtr: aspoň min % slevy, typy ceny (AlzaCore.listingPriceTypes – stačí kterýkoli; prázdné = bez omezení),
+    // jen s množstevní slevou, jen hlídané
+    filter: { min: 0, types: [], bulk: false, watched: false },
     filterCounts: null, // { shown, total } posledního průchodu filtru (stav v liště)
+    typeCounts: {}, // Typ ceny → počet produktů výpisu (bez skrytých uživatelem) – zaškrtávátka „Typ ceny“ jen pro typy výpisu
+    itemTypes: new WeakMap(), // Box produktu → { signature, types } – typy ceny se přepočítají jen při změně tříd boxu a kupónů
     histories: new Map(), // Klíč produktu → historie (getPriceChangeHistory) pro obvyklou cenu; null = načítá se / není
     discounts: new WeakMap(), // Box produktu → { signature, history, discount, quantity } posledního výpočtu (getItemDiscount)
     productKeys: new WeakMap(), // Box produktu → { href, key } – klíč produktu z odkazu (getItemProductKey)
@@ -309,6 +422,7 @@ const AlzaUnitPrice = {
     this.removeControls();
     this.clearSortOrder();
     this.clearFilter();
+    this.removeSavePercents();
 
     this.state.domainKey = AlzaCore.getDomainKey(window.location.hostname);
     // Změna v nastavení se projeví hned i v otevřené stránce
@@ -327,15 +441,23 @@ const AlzaUnitPrice = {
       this.setFeatures(settings.categoryUnitPrice || settings.energyCost, settings.categoryDiscountFilter);
     };
     const energyKey = AlzaCore.storageKeys.energy;
+    const overridesKey = AlzaCore.storageKeys.unitOverrides;
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === "local" && changes[key]) apply({ ...AlzaCore.defaultSettings, ...changes[key].newValue });
       if (area === "local" && changes[energyKey]) {
         this.state.energyCache = changes[energyKey].newValue || {};
         this.scheduleUpdate();
       }
+      // Ruční kapacita / spotřeba (dialog ve výpisu, na detailu nebo v jiné záložce) – štítky se přepočtou
+      if (area === "local" && changes[overridesKey]) {
+        this.state.overrides = changes[overridesKey].newValue || {};
+        this.scheduleUpdate();
+      }
       if (area === "local") this.applyHistoryChanges(changes);
     });
-    this.state.energyCache = (await chrome.storage.local.get(energyKey))[energyKey] || {};
+    const stored = await chrome.storage.local.get([energyKey, overridesKey]);
+    this.state.energyCache = stored[energyKey] || {};
+    this.state.overrides = stored[overridesKey] || {};
     apply(await AlzaCore.getSettings());
   },
 
@@ -349,8 +471,9 @@ const AlzaUnitPrice = {
       state.rendered = new WeakMap();
     }
     if (state.discountEnabled && !discountEnabled) {
-      Object.assign(state.filter, { min: 0, coupon: false, bulk: false, watched: false });
+      Object.assign(state.filter, { min: 0, types: [], bulk: false, watched: false });
       this.clearFilter();
+      this.removeSavePercents();
     }
     state.unitEnabled = Boolean(unitEnabled);
     state.discountEnabled = Boolean(discountEnabled);
@@ -396,7 +519,7 @@ const AlzaUnitPrice = {
     let autoLoad = false;
     // Průchod běží jednou za snímek při jakékoli změně DOM stránky a výpis může mít tisíce dlaždic: ceny dlaždice
     // a seznam boxů se v něm čtou z DOM jednou a sdílí je štítky, filtr slev, řazení i lišta (getItemPrices, getListItems)
-    this.state.pass = { prices: new WeakMap(), items: null };
+    this.state.pass = { prices: new WeakMap(), items: null, batteryCounts: {}, familyCounts: {}, storageCounts: {} };
     try {
       if (this.state.unitEnabled) {
         document.querySelectorAll(this.selectors.item).forEach((item) => {
@@ -406,6 +529,18 @@ const AlzaUnitPrice = {
             console.error("AllyZap – cena za jednotku:", error);
           }
         });
+        // Většina výpisu má jinou jednotku kapacity, než jakou průchod použil (první průchod, dočtené stránky) –
+        // štítky powerbanek a stanic se překreslí dalším průchodem (jednotka je v podpisu)
+        const batteryUnit = AlzaCore.getBatteryUnit(this.state.pass.batteryCounts, this.state.batteryUnit);
+        // Druh ceny za jednotku většiny výpisu a jednotka úložiště – odkazy „+ doplnit …“ a přepočet ručních GB / TB
+        // dalším průchodem (obojí je v podpisu dlaždice)
+        const listFamily = AlzaCore.getListFamily(this.state.pass.familyCounts);
+        const { TB: terabytes = 0, GB: gigabytes = 0 } = this.state.pass.storageCounts;
+        const storageUnit = terabytes || gigabytes ? (terabytes >= gigabytes ? "TB" : "GB") : this.state.storageUnit;
+        if (batteryUnit !== this.state.batteryUnit || listFamily !== this.state.listFamily || storageUnit !== this.state.storageUnit) {
+          Object.assign(this.state, { batteryUnit, listFamily, storageUnit });
+          this.scheduleUpdate();
+        }
       }
 
       // Alza výpis nahradila (filtr, vlastní řazení) – naše řazení skončilo; order nesmí zůstat na
@@ -416,6 +551,15 @@ const AlzaUnitPrice = {
         this.clearSortOrder();
       }
       if (sort.active) this.applySort();
+      if (this.state.discountEnabled) {
+        this.getListItems().forEach((item) => {
+          try {
+            this.updateSavePercent(item);
+          } catch (error) {
+            console.error("AllyZap – sleva v nadpisu boxu:", error);
+          }
+        });
+      }
       this.applyFilter();
       this.updateToolbar();
       this.updateEnergyFetchBar();
@@ -479,42 +623,129 @@ const AlzaUnitPrice = {
       known = { text, parameter, energy: parameter ? null : AlzaCore.getListingEnergy(description) };
       this.state.parameters.set(item, known);
     }
-    const parameter = this.state.unitPriceOn ? known.parameter : null;
+    // Ruční kapacita / spotřeba (AlzaUnitEditor) má přednost před údajem z popisku – parametr i spotřebu nahradí
+    const key = this.getItemProductKey(item);
+    const entry = key && Object.hasOwn(this.state.overrides, key) ? this.state.overrides[key] : null;
+    const storageUnit = ["TB", "GB"].includes(known.parameter?.unit) ? known.parameter.unit : this.state.storageUnit;
+    const override = entry ? AlzaCore.getUnitOverrideValue(entry, { storageUnit }) : null;
+    const base = override ? override.parameter || null : known.parameter;
+    // Powerbanky a nabíjecí stanice v jednotce většiny výpisu (Kč/1000 mAh nebo Kč/Wh), ať jdou seřadit spolu
+    const pass = this.state.pass;
+    if (base?.energyWh && pass?.batteryCounts) pass.batteryCounts[base.unit] = (pass.batteryCounts[base.unit] || 0) + 1;
+    if (["TB", "GB"].includes(known.parameter?.unit) && pass?.storageCounts) pass.storageCounts[known.parameter.unit] = (pass.storageCounts[known.parameter.unit] || 0) + 1;
+    const parameter = this.state.unitPriceOn ? AlzaCore.getBatteryParameter(base, this.state.batteryUnit) : null;
     // Cena provozu (lednice, pračky, sušičky) – spotřeba z popisku × cena elektřiny × roky z nastavení; televize
     // a monitory ze stránky produktu (mezipaměť – detail produktu nebo „Spočítat provoz“)
-    const cached = !known.parameter && !known.energy ? AlzaCore.getCachedEnergy(this.state.energyCache, this.getItemProductKey(item)) : null;
-    const energy = this.state.energy.enabled ? known.energy || (cached?.kwh ? cached : null) : null;
+    const cached = !known.parameter && !known.energy ? AlzaCore.getCachedEnergy(this.state.energyCache, key) : null;
+    const autoEnergy = known.energy || (cached?.kwh ? cached : null);
+    const energy = this.state.energy.enabled ? (override ? override.energy || null : autoEnergy) : null;
+    // Počty druhů pro odkaz „+ doplnit …“ (AlzaCore.getListFamily) – dlaždice bez údaje se počítají jako none
+    const family = AlzaCore.getUnitFamily(parameter, energy);
+    if (pass?.familyCounts) pass.familyCounts[family || "none"] = (pass.familyCounts[family || "none"] || 0) + 1;
     const current = item.querySelector(`.${this.parameterClass}`);
-    if (!parameter && !energy) {
+    // Bez údaje: ve výpisu, kde ho má aspoň polovina produktů, odkaz na ruční doplnění; jinak nic
+    const addFamily = !parameter && !energy && key ? this.getAddFamily() : null;
+    if (!parameter && !energy && !addFamily) {
       current?.remove();
       this.state.rendered.delete(item);
       return;
     }
 
-    // Cena „od …“ u množstevní slevy není cena jednoho kusu
-    const { prices } = this.getItemPrices(item);
-    const price = prices ? AlzaCore.getPayNowPrice(AlzaCore.toPriceMap(prices)) : null;
-    const signature = JSON.stringify([text, price, energy ? this.state.energy : null, this.state.lang]);
+    // Cena „od …“ u množstevní slevy není cena jednoho kusu – cena za parametr z ní je „od …“ (cena kusu při větším
+    // odběru) a řadí se podle ní jako u Alzy; cena provozu z ní ne
+    const { quantity, prices } = this.getItemPrices(item);
+    const from = quantity && (parameter || addFamily) ? this.getPrice(item, this.selectors.primaryPrice) : null;
+    const price = prices ? AlzaCore.getPayNowPrice(AlzaCore.toPriceMap(prices)) : from;
+    const signature = JSON.stringify([text, price, Boolean(from), energy ? this.state.energy : null, this.state.lang, parameter?.unit, entry, addFamily, storageUnit]);
     const previous = this.state.rendered.get(item);
     if (previous?.signature === signature && previous.shown === Boolean(current)) return;
 
     current?.remove();
     const anchor = price ? item.querySelector(this.selectors.parameterAnchor) : null;
+    // Dialog ruční úpravy: druh podle údaje dlaždice, jinak podle výpisu; výchozí hodnoty z ručního údaje nebo z Alzy
+    const edit = (editFamily) => () =>
+      AlzaUnitEditor.open({
+        key,
+        url: AlzaCore.getTileProductUrl(item.querySelector(this.selectors.name)?.getAttribute("href"), window.location.origin)?.url || null,
+        name,
+        domainKey: this.state.domainKey,
+        lang: this.state.lang,
+        family: editFamily,
+        price: from ? null : price,
+        entry,
+        auto: editFamily === "energy" ? autoEnergy : known.parameter,
+        storageUnit,
+      });
     let sortKey = null;
     if (anchor && parameter) {
       const value = price / parameter.quantity;
-      anchor.appendChild(this.createParameterElement(price, parameter, value));
-      sortKey = { suffix: parameter.unit, value };
-    } else if (anchor) {
+      anchor.appendChild(this.createParameterElement(price, parameter, value, Boolean(from), family ? edit(family) : null));
+      // Powerbanky a stanice jedna skupina řazení, i kdyby jednotka většiny ještě nebyla známá
+      sortKey = { suffix: parameter.energyWh ? "battery" : parameter.unit, value: parameter.energyWh ? price / parameter.energyWh : value };
+    } else if (anchor && energy) {
       const cost = AlzaCore.getEnergyCost(energy, this.state.energy);
-      anchor.appendChild(this.createEnergyElement(price, energy, cost));
+      anchor.appendChild(this.createEnergyElement(price, energy, cost, edit("energy")));
       sortKey = { suffix: "energy", value: price + cost.cost }; // Řadí se podle ceny včetně provozu
+    } else if (anchor) {
+      anchor.appendChild(this.createAddElement(addFamily, edit(addFamily)));
     }
     this.state.rendered.set(item, { signature, shown: Boolean(anchor), sortKey });
   },
 
+  // Druh údaje pro odkaz „+ doplnit …“ u dlaždice bez údaje: druh většiny výpisu, jen se zapnutou funkcí (cena
+  // za jednotku u kapacit, cena provozu u spotřeby)
+  getAddFamily() {
+    const family = this.state.listFamily;
+    if (family === "energy") return this.state.energy.enabled ? family : null;
+    return family && this.state.unitPriceOn ? family : null;
+  },
+
+  // Štítek ceny za jednotku / provozu jako tlačítko: klik (i Enter / mezerník) otevře dialog ruční úpravy. Klik
+  // nesmí doběhnout k Alze (dlaždice je místy celá odkazem)
+  makeEditable(label, onEdit, manual, family) {
+    if (!onEdit) return;
+    label.classList.add(`${this.parameterClass}-label--edit`);
+    label.setAttribute("role", "button");
+    label.tabIndex = 0;
+    const energy = family === "energy";
+    label.title = `${label.title}\n${AlzaUnitEditor.text(this.state.lang, manual ? (energy ? "hintManualEnergy" : "hintManual") : energy ? "hintEditEnergy" : "hintEdit")}`;
+    if (manual) label.appendChild(this.createEl("span", `${this.parameterClass}-manual`, AlzaUnitEditor.text(this.state.lang, "manual")));
+    const open = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onEdit();
+    };
+    AlzaCore.onTrustedClick(label, open);
+    label.addEventListener("keydown", (event) => {
+      if (event.isTrusted && (event.key === "Enter" || event.key === " ")) open(event);
+    });
+  },
+
+  // „+ doplnit kapacitu“ / „+ doplnit spotřebu“ u dlaždice bez údaje ve výpisu, kde ho většina produktů má
+  createAddElement(family, onEdit) {
+    const element = this.createEl("div", `${this.parameterClass} ${this.parameterClass}--add`);
+    const energy = family === "energy";
+    const link = this.createEl("button", `${this.parameterClass}-add`, AlzaUnitEditor.text(this.state.lang, energy ? "addEnergy" : "addCapacity"));
+    link.type = "button";
+    link.title = AlzaUnitEditor.text(this.state.lang, energy ? "hintAddEnergy" : "hintAdd");
+    AlzaCore.onTrustedClick(link, (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onEdit();
+    });
+    element.appendChild(link);
+    return element;
+  },
+
+  createEl(tag, className, text = null) {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text !== null) element.textContent = text;
+    return element;
+  },
+
   // „provoz 10 let: 8 400 Kč“ – výpočet a součet s pořizovací cenou v bublině
-  createEnergyElement(price, energy, { yearlyKwh, cost }) {
+  createEnergyElement(price, energy, { yearlyKwh, cost }, onEdit = null) {
     const { domainKey } = this.state;
     const { locale, currency } = AlzaCore.domains[domainKey];
     const { price: kwhPrice, years, cyclesPerWeek } = this.state.energy;
@@ -533,21 +764,32 @@ const AlzaUnitPrice = {
         : energy.per === "hours"
           ? this.translate("energyHintHours", number(energy.kwh, 1), number(this.state.energy.hoursPerDay, 1), number(yearlyKwh), perKwh, money(cost), years, money(price + cost))
           : this.translate("energyHintCycles", number(energy.kwh, 1), cyclesPerWeek, number(yearlyKwh), perKwh, money(cost), years, money(price + cost));
+    this.makeEditable(label, onEdit, Boolean(energy.manual), "energy");
     element.appendChild(label);
     return element;
   },
 
-  createParameterElement(price, parameter, value) {
+  // from: cena „od …“ u množstevní slevy – štítek „od …“ a vysvětlení v tooltipu; sada s powerbankou má poznámku.
+  // onEdit = otevře dialog ruční kapacity (klik na štítek); ručně zadaná kapacita má u štítku značku „ručně“
+  createParameterElement(price, parameter, value, from = false, onEdit = null) {
     const { domainKey } = this.state;
     const { locale } = AlzaCore.domains[domainKey];
     const text = AlzaCore.formatParameterPrice(value, parameter.unit, domainKey);
-    const amount = `${parameter.amount.toLocaleString(locale, { maximumFractionDigits: 2 })} ${parameter.amountUnit}`;
+    const format = (value, unit) => `${value.toLocaleString(locale, { maximumFractionDigits: 2 })} ${unit}`;
+    const original = format(parameter.amount, parameter.amountUnit);
+    // Stanice ve výpisu powerbanek (a naopak): "80 000 mAh (288 Wh při 3,6 V)"; baterie nářadí "5 000 mAh (1,5 Ah při 12 V)"
+    const voltage = parameter.voltage ?? AlzaCore.batteryVoltage;
+    const amount = parameter.converted
+      ? this.translate("parameterConverted", format(parameter.converted.amount, parameter.converted.unit), original, voltage.toLocaleString(locale))
+      : original;
     const element = document.createElement("div");
     element.className = this.parameterClass;
     const label = document.createElement("span");
     label.className = `${this.parameterClass}-label`;
-    label.textContent = text;
-    label.title = this.translate("parameterHint", AlzaCore.formatPrice(price, domainKey), amount, text);
+    label.textContent = from ? this.translate("parameterFrom", text) : text;
+    const notes = [from && this.translate("parameterFromHint"), parameter.set && this.translate("parameterSet")].filter(Boolean);
+    label.title = [this.translate("parameterHint", AlzaCore.formatPrice(price, domainKey), amount, text), ...notes].join("\n");
+    this.makeEditable(label, onEdit, Boolean(parameter.manual), AlzaCore.getUnitFamily(parameter));
     element.appendChild(label);
     return element;
   },
@@ -752,7 +994,7 @@ const AlzaUnitPrice = {
 
   isFilterActive() {
     const { filter } = this.state;
-    return this.state.discountEnabled && (filter.min > 0 || filter.coupon || filter.bulk || filter.watched);
+    return this.state.discountEnabled && (filter.min > 0 || filter.types.length > 0 || filter.bulk || filter.watched);
   },
 
   // Změna filtru slev – zapnutí filtru načte celý výpis, ať vybírá ze všech produktů. Další změny už nenačítají
@@ -795,6 +1037,68 @@ const AlzaUnitPrice = {
     document.querySelectorAll(`[${this.filteredAttribute}]`).forEach((item) => item.removeAttribute(this.filteredAttribute));
   },
 
+  // Zaškrtávátko „Typ ceny“ přidá / ubere typ (pořadí podle AlzaCore.listingPriceTypes)
+  setPriceType(type, on) {
+    const selected = new Set(this.state.filter.types);
+    if (on) selected.add(type);
+    else selected.delete(type);
+    return this.setFilter({ types: AlzaCore.listingPriceTypes.filter((name) => selected.has(name)) });
+  },
+
+  // Třídy prvku jako pole (className – iterovatelný classList nemusí být všude)
+  getClassNames(element) {
+    return String(element?.className || "").split(/\s+/).filter(Boolean);
+  },
+
+  // Typy ceny dlaždice podle tříd cenového boxu a kupónů pod názvem (AlzaCore.getListingPriceTypes). Průchod běží
+  // při každé dávce změn DOM – typy se přepočítají jen při změně tříd
+  getItemPriceTypes(item) {
+    const classes = this.getClassNames(item.querySelector(this.selectors.box));
+    const coupons = [...item.querySelectorAll(this.selectors.coupon)]
+      .map((coupon) => this.getClassNames(coupon).find((name) => name.startsWith("coupon-block--"))?.slice("coupon-block--".length))
+      .filter(Boolean);
+    const signature = `${classes.join(" ")}|${coupons.join(" ")}`;
+    const cached = this.state.itemTypes.get(item);
+    if (cached?.signature === signature) return cached.types;
+    const types = AlzaCore.getListingPriceTypes(classes, coupons);
+    this.state.itemTypes.set(item, { signature, types });
+    return types;
+  },
+
+  // „Cenová bomba -10 %“: Super cena a Cenová bomba ukazují jen „Ušetříte 7 300,-“ – procento z toho doplní do
+  // nadpisu boxu, jako Alza píše „Benefit Sleva -1 %“. Box s AlzaPlus+ má pod cenou „Bez členství“, ne úsporu
+  updateSavePercent(item) {
+    const current = item.querySelector(`.${this.savePercentClass}`);
+    const box = item.querySelector(".ads-pb--price-bomb, .ads-pb--super-price");
+    const header = box && !box.classList.contains("ads-pb--alza-plus") ? box.querySelector(".ads-pb__header") : null;
+    const savedElement = header
+      ? [...box.querySelectorAll(".ads-pb__original-price")].find((element) => !element.classList.contains("ads-pb__original-price--strike"))
+      : null;
+    const saved = savedElement ? AlzaCore.parsePrice(savedElement.textContent) : NaN;
+    const price = savedElement ? this.getPrice(box, ".ads-pb__price-value") : null;
+    const percent = AlzaCore.getSavePercent(price, saved);
+    if (percent === null) {
+      current?.remove();
+      return;
+    }
+    const { domainKey } = this.state;
+    const text = ` ${this.translate("savePercent", percent)}`;
+    const title = this.translate("savePercentHint", AlzaCore.formatPrice(saved, domainKey), AlzaCore.formatPrice(price + saved, domainKey));
+    // Do textu nadpisu (<span>Cenová bomba</span>) – nadpis je flex, samostatná položka by ztratila mezeru před „-10 %“
+    const target = [...header.children].find((child) => child.tagName === "SPAN" && child !== current) || header;
+    if (current?.parentElement === target && current.textContent === text && current.title === title) return;
+    current?.remove();
+    const element = document.createElement("span");
+    element.className = this.savePercentClass;
+    element.textContent = text;
+    element.title = title;
+    target.appendChild(element);
+  },
+
+  removeSavePercents() {
+    document.querySelectorAll(`.${this.savePercentClass}`).forEach((element) => element.remove());
+  },
+
   // Klíč produktu (doména + číslo) z odkazu v boxu – stejně jako ukládání z procházení (browsing.js)
   getItemProductKey(item) {
     const href = item.querySelector(this.selectors.name)?.getAttribute("href");
@@ -803,10 +1107,8 @@ const AlzaUnitPrice = {
     // Znovu jen při změně odkazu (Alza box přepíše jiným produktem)
     const cached = this.state.productKeys.get(item);
     if (cached?.href === href) return cached.key;
-    const url = new URL(href, window.location.origin);
-    const variant = url.searchParams.get("dq");
-    const path = url.pathname + (variant ? `?dq=${variant}` : "");
-    const key = AlzaCore.getProductId(path) ? AlzaCore.getProductKey(this.state.domainKey, path) : null;
+    // Nečitelný odkaz nebo odkaz mimo Alzu → bez klíče (AlzaCore.getTileProductUrl – stejně jako browsing.js)
+    const key = AlzaCore.getTileProductUrl(href, window.location.origin)?.key || null;
     this.state.productKeys.set(item, { href, key });
     return key;
   },
@@ -867,22 +1169,31 @@ const AlzaUnitPrice = {
 
   // Skryje produkty, které filtru nevyhovují (jen atribut – DOM Alzy zůstává); { shown, total } | null
   applyFilter() {
+    // Počty typů ceny i bez zapnutého filtru – zaškrtávátka „Typ ceny“ ukazují jen typy, které výpis má
+    const items = this.state.discountEnabled ? this.getListItems() : [];
+    const typeCounts = {};
+    const itemTypes = items.map((item) => {
+      const types = this.getItemPriceTypes(item);
+      if (!item.hasAttribute(this.memoryHiddenAttribute)) types.forEach((type) => (typeCounts[type] = (typeCounts[type] || 0) + 1));
+      return types;
+    });
+    this.state.typeCounts = typeCounts;
     if (!this.isFilterActive()) {
       this.clearFilter();
       this.state.filterCounts = null;
       return;
     }
-    const { min, coupon, bulk, watched } = this.state.filter;
-    const items = this.getListItems();
+    const { min, types, bulk, watched } = this.state.filter;
     const keys = items.map((item) => this.getItemProductKey(item));
     this.loadHistories(keys).catch((error) => console.error("AllyZap – historie pro filtr slev:", error));
     let shown = 0;
     let total = 0;
     items.forEach((item, index) => {
       const { discount, quantity } = this.getItemDiscount(item, keys[index]);
-      // Jen „S množstevní slevou“ slevu nevyžaduje; sleva a kupón ano
-      const discountOk = (min === 0 && !coupon) || (Boolean(discount) && discount.percent >= min && (!coupon || discount.coupon));
-      const matches = discountOk && (!bulk || quantity) && (!watched || item.hasAttribute(this.watchedAttribute));
+      // Slevu vyžaduje jen „Sleva aspoň X %“; z typů ceny stačí kterýkoli zaškrtnutý
+      const discountOk = min === 0 || (Boolean(discount) && discount.percent >= min);
+      const typeOk = types.length === 0 || itemTypes[index].some((type) => types.includes(type));
+      const matches = discountOk && typeOk && (!bulk || quantity) && (!watched || item.hasAttribute(this.watchedAttribute));
       // Produkt skrytý uživatelem se do „Vyhovuje X z Y“ nepočítá – atribut filtru ale dostane taky, ať ho
       // „Zobrazit skryté“ neukáže, když filtru nevyhovuje
       if (!item.hasAttribute(this.memoryHiddenAttribute)) {
@@ -941,7 +1252,7 @@ const AlzaUnitPrice = {
     more.className = "alza-price-tracker-toolbar-chip alza-price-tracker-unit-toolbar-more";
     more.addEventListener("click", () => this.loadRest());
 
-    // Filtr slev: „Sleva [vše | aspoň X %]“ a „Jen s kupónem“
+    // Filtr slev: „Sleva [vše | aspoň X %]“, zaškrtávátka a „Typ ceny“
     const discount = document.createElement("span");
     discount.className = "alza-price-tracker-unit-toolbar-discount";
     const label = document.createElement("label");
@@ -955,17 +1266,31 @@ const AlzaUnitPrice = {
     });
     select.addEventListener("change", () => this.setFilter({ min: Number(select.value) }));
     label.append(labelText, select);
-    // „Jen s kupónem“, „S množstevní slevou“ a „Jen hlídané“ jako zaškrtávátka filtrů Alzy (čtvereček 18 px), ne tlačítka
-    const createCheck = (name, key) => {
+    // „S množstevní slevou“, „Jen hlídané“ a typy ceny jako zaškrtávátka filtrů Alzy (čtvereček 18 px), ne tlačítka
+    const createCheck = (className, onChange) => {
       const check = document.createElement("label");
-      check.className = `alza-price-tracker-check alza-price-tracker-unit-toolbar-${name}`;
+      check.className = `alza-price-tracker-check ${className}`;
       const input = document.createElement("input");
       input.type = "checkbox";
-      input.addEventListener("change", () => this.setFilter({ [key]: input.checked }));
+      input.addEventListener("change", () => onChange(input.checked));
       check.append(input, document.createElement("span"));
       return check;
     };
-    discount.append(label, createCheck("coupon", "coupon"), createCheck("bulk", "bulk"), createCheck("watched", "watched"));
+    const flag = (key) => createCheck(`alza-price-tracker-unit-toolbar-${key}`, (checked) => this.setFilter({ [key]: checked }));
+    // „Typ ceny“: nadpis a zaškrtávátko pro každý typ s počtem produktů výpisu (updateToolbar ukáže jen typy výpisu)
+    const types = document.createElement("span");
+    types.className = "alza-price-tracker-unit-toolbar-types";
+    const typesName = document.createElement("span");
+    typesName.className = "alza-price-tracker-unit-toolbar-types-name";
+    types.appendChild(typesName);
+    AlzaCore.listingPriceTypes.forEach((type) => {
+      const check = createCheck(`alza-price-tracker-price-type alza-price-tracker-price-type-${type}`, (checked) => this.setPriceType(type, checked));
+      const count = document.createElement("span");
+      count.className = "alza-price-tracker-price-type-count";
+      check.appendChild(count);
+      types.appendChild(check);
+    });
+    discount.append(label, flag("bulk"), flag("watched"), types);
 
     toolbar.append(AlzaCore.createToolbarLogo(document), button, discount, status, more);
     // Odkazy na prvky – při umístění do Alzy (záložka řazení, levý panel) nejsou v liště
@@ -1133,7 +1458,7 @@ const AlzaUnitPrice = {
       hidden: items.length - sorted.length,
       // Bez klíče řazení = bez ceny včetně provozu (spotřeba není v popisku ani v mezipaměti)
       noEnergy: active && energyListing ? sorted.filter((item) => !this.state.rendered.get(item)?.sortKey).length : 0,
-    }).map(([key, ...params]) => this.translate(key, ...params));
+    });
 
     // V záložkách Alzy název jako jejich záložky (opětovný klik řazení zruší), v liště tlačítko Seřadit / Zrušit
     // V záložce naše ikona (logo přes CSS) místo ikony řazení
@@ -1161,7 +1486,7 @@ const AlzaUnitPrice = {
     // Nápověda na popisku (má naši třídu) – kartu tooltipu (price-card.js) pak ukáže popisek i rozbalovací seznam
     label.title = this.translate("discountHint");
     select.disabled = loading;
-    [["coupon", "couponOnly"], ["bulk", "bulkOnly"], ["watched", "watchedOnly"]].forEach(([key, text]) => {
+    [["bulk", "bulkOnly"], ["watched", "watchedOnly"]].forEach(([key, text]) => {
       const check = discount.querySelector(`.alza-price-tracker-unit-toolbar-${key}`);
       const input = check.querySelector("input");
       this.setText(check.querySelector("span"), this.translate(text));
@@ -1169,10 +1494,71 @@ const AlzaUnitPrice = {
       input.disabled = loading;
       if (input.checked !== this.state.filter[key]) input.checked = this.state.filter[key];
     });
+    this.updatePriceTypeChecks(discount, loading);
 
-    this.setText(status, parts.join(" · "));
+    this.updateStatus(status, parts);
     this.setText(more, this.translate("sortLoadRest", this.getNextBatchSize()));
     more.classList.toggle("alza-price-tracker-hidden", !(active || filterActive) || loading || !hasMore);
+  },
+
+  // Stav řazení a filtru: výsledek jako text („Vyhovuje 2 z 24 načtených“), vysvětlení (kolik má výpis, zúžení
+  // filtry Alzy) v ikonce (i) s nápovědou – dlouhý text v úzkém panelu filtrů nešel číst. Počty s oddělovačem tisíců
+  updateStatus(status, parts) {
+    const { locale } = AlzaCore.domains[this.state.domainKey] || {};
+    const format = (value) => (typeof value === "number" ? value.toLocaleString(locale) : value);
+    const texts = [];
+    const hints = [];
+    parts.forEach(([key, ...params]) => {
+      const values = params.map(format);
+      if (this.statusHints[key] === null) hints.push(this.translate(key, ...values));
+      else {
+        texts.push(this.translate(key, ...values));
+        if (this.statusHints[key]) hints.push(this.translate(this.statusHints[key], ...values));
+      }
+    });
+    if (!status.firstElementChild) {
+      const info = document.createElement("span");
+      info.className = "alza-price-tracker-status-info";
+      info.textContent = "i";
+      info.tabIndex = 0;
+      info.setAttribute("role", "img");
+      status.append(document.createElement("span"), info);
+    }
+    const [label, info] = status.children;
+    const hint = hints.join(" ");
+    this.setText(label, texts.join(" · "));
+    if (info.title !== hint) {
+      info.title = hint;
+      info.setAttribute("aria-label", hint);
+    }
+    info.classList.toggle("alza-price-tracker-hidden", !hint);
+  },
+
+  // Zaškrtávátka „Typ ceny“: jen typy, které výpis má (počet v závorce), a zaškrtnuté i bez produktů – ať jdou
+  // odškrtnout. Bez jediného typu celá sekce skrytá
+  updatePriceTypeChecks(discount, loading) {
+    const section = discount.querySelector(".alza-price-tracker-unit-toolbar-types");
+    const { types } = this.state.filter;
+    let visible = 0;
+    AlzaCore.listingPriceTypes.forEach((type) => {
+      const check = section.querySelector(`.alza-price-tracker-price-type-${type}`);
+      const count = this.state.typeCounts[type] || 0;
+      const checked = types.includes(type);
+      const shown = count > 0 || checked;
+      check.classList.toggle("alza-price-tracker-hidden", !shown);
+      if (!shown) return;
+      visible++;
+      const input = check.querySelector("input");
+      this.setText(check.querySelector("span"), this.translate(`priceType_${type}`));
+      this.setText(check.querySelector(".alza-price-tracker-price-type-count"), `(${count})`);
+      check.title = this.translate(`priceTypeHint_${type}`);
+      input.disabled = loading;
+      if (input.checked !== checked) input.checked = checked;
+    });
+    const name = section.querySelector(".alza-price-tracker-unit-toolbar-types-name");
+    this.setText(name, this.translate("priceTypes"));
+    name.title = this.translate("priceTypesHint");
+    section.classList.toggle("alza-price-tracker-hidden", visible === 0);
   },
 
   // Televize a monitory ve výpisu, u kterých spotřebu neznáme (dlaždice ji nemá, mezipaměť taky ne): [{ item, key, url }].
@@ -1191,8 +1577,10 @@ const AlzaUnitPrice = {
         if (known?.href !== href || known.text !== text) {
           const name = this.getText(item, this.selectors.name);
           const description = this.getText(item, this.selectors.description);
-          const candidate = AlzaCore.isEnergyCandidate(name, description) && !AlzaCore.getListingEnergy(description) && !AlzaCore.getListingParameter(name, description);
-          known = { href, text, candidate, url: candidate ? new URL(href, window.location.origin).href : null };
+          const isCandidate = AlzaCore.isEnergyCandidate(name, description) && !AlzaCore.getListingEnergy(description) && !AlzaCore.getListingParameter(name, description);
+          // Adresa produktu bez parametrů; nečitelný odkaz nebo odkaz mimo Alzu kandidát není
+          const url = isCandidate ? AlzaCore.getTileProductUrl(href, window.location.origin)?.url || null : null;
+          known = { href, text, candidate: Boolean(url), url };
           cache.set(item, known);
         }
         if (!known.candidate) return null;

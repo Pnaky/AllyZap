@@ -151,7 +151,8 @@ test("AlzaOrders.check: po chybě načtení zůstane krátká brzda, always ji i
   const probeMs = AlzaCore.purchaseProbeMinutes * 60 * 1000;
   const retryMs = AlzaOrders.retryMinutes * 60 * 1000;
   const api = shop("alza_cz", { active: new Error("HTTP 500") });
-  await assert.rejects(() => AlzaOrders.check(api.args()), /objednávky se nepodařilo načíst/);
+  // Chyba Alzy jde do logu běhu s kódem odpovědi (log k ní dopíše „objednávky se nepodařilo načíst“)
+  await assert.rejects(() => AlzaOrders.check(api.args()), /^Error: HTTP 500$/);
   // Čas kontroly se nevrátil na původní hodnotu: další pokus nejdřív za retryMinutes
   const probe = data.alzaPurchasesSync["alza_cz:probe"];
   const left = probe + probeMs - Date.now();

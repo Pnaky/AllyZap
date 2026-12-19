@@ -20,6 +20,16 @@ const ownedView = { sort: "bought", desc: true, page: 0 };
 let ownedRows = [];
 let ownedOrders = {}; // Objednávky po doménách ({ číslo: [čas, částka] }) – součet za vybrané období
 let ownedSyncing = false;
+// Ověření DPH po doménách (storageKeys.vatCheck) – Alza ukazuje ceny bez DPH (volba v účtu): částky nákupů bez DPH.
+// Řádek produktu sazbou produktu ze záznamu ceny (ownedRecordRates – potraviny 12 %, knihy 0 %), součty a objednávky
+// (víc produktů, sazby se v nich nerozliší) základní sazbou domény
+let ownedVatChecks = null;
+let ownedRecordRates = {};
+const ownedNetRate = (domain) => AlzaCore.getNetDisplayRate(ownedVatChecks, domain);
+const ownedItemNetRate = (domain, key) => {
+  const base = ownedNetRate(domain);
+  return base === null ? null : (ownedRecordRates[key] ?? base);
+};
 let ownedHistories = {}; // Historie cen koupených produktů { klíč: záznamy } – úspory, AlzaPlus+, Dochází vám?
 const OWNED_CATEGORY_LIMIT = 12; // Kategorií v tabulce; zbytek jako „ostatní“
 
@@ -43,8 +53,14 @@ const OWNED_COLUMNS = [
 const ownedIsObject = (value) => value && typeof value === "object" && !Array.isArray(value);
 
 async function loadOwned() {
-  const data = await chrome.storage.local.get([OWNED_KEY, OWNED_ORDERS_KEY, OWNED_SYNC_KEY]);
+  const data = await chrome.storage.local.get([OWNED_KEY, OWNED_ORDERS_KEY, OWNED_SYNC_KEY, AlzaCore.storageKeys.vatCheck]);
+  ownedVatChecks = data[AlzaCore.storageKeys.vatCheck] || null;
   const owned = ownedIsObject(data[OWNED_KEY]) ? data[OWNED_KEY] : {};
+  // Sazby DPH koupených produktů ze záznamů cen – jen u domén v režimu bez DPH (jinak se nepoužijí)
+  const priceKey = (key) => `${AlzaCore.storagePrefixes.price}${key}`;
+  const netKeys = Object.keys(owned).filter((key) => ownedNetRate(owned[key]?.domain) !== null);
+  const records = netKeys.length > 0 ? await chrome.storage.local.get(netKeys.map(priceKey)) : {};
+  ownedRecordRates = Object.fromEntries(netKeys.map((key) => [key, AlzaCore.getRecordVatRate(records[priceKey(key)])]).filter(([, rate]) => rate !== null));
   const now = Date.now();
   const rows = [];
   Object.entries(owned).forEach(([key, product]) => {
@@ -105,7 +121,7 @@ function renderOwnedPeriodOptions() {
 function ownedMoney(sums) {
   return Object.keys(AlzaCore.domains)
     .filter((domain) => sums[domain] !== undefined)
-    .map((domain) => AlzaCore.formatPrice(Math.round(sums[domain] * 100) / 100, domain))
+    .map((domain) => AlzaCore.formatPrice(Math.round(sums[domain] * 100) / 100, domain, ownedNetRate(domain)))
     .join(" + ");
 }
 
@@ -123,7 +139,7 @@ function renderOwnedSelection(matches, period, narrowed) {
   if (period.year && !narrowed) {
     const totals = {};
     let count = 0;
-    getOwnedSpending(ownedOrders, ownedRows, period.matches).forEach((entry) => {
+    AlzaCore.getOwnedSpending(ownedOrders, ownedRows, period.matches).forEach((entry) => {
       totals[entry.domain] = (totals[entry.domain] || 0) + entry.total;
       count += entry.count;
     });
@@ -287,8 +303,9 @@ function renderOwnedTable() {
     nameCell.title = [name, product.brand, category].filter(Boolean).join("\n");
     cell(row, formatDate(buy.t));
     cell(row, String(buy.n || 1));
-    cell(row, buy.p > 0 ? AlzaCore.formatPrice(buy.p, product.domain) : "–");
-    cell(row, ownedRowTotal(item) !== null ? AlzaCore.formatPrice(ownedRowTotal(item), product.domain) : "–");
+    const rate = ownedItemNetRate(product.domain, item.key);
+    cell(row, buy.p > 0 ? AlzaCore.formatPrice(buy.p, product.domain, rate) : "–");
+    cell(row, ownedRowTotal(item) !== null ? AlzaCore.formatPrice(ownedRowTotal(item), product.domain, rate) : "–");
     ownedWarrantyCell(row, warranty, buy);
     const orderUrl = AlzaCore.getOrderUrl(product.domain, buy.o);
     // Odkaz na objednávku jen jako ikona (název v bublině a pro čtečku) – sloupec nezabírá místo
@@ -327,33 +344,6 @@ const ownedEl = (tag, className, text) => Object.assign(document.createElement(t
 const ownedDomainName = (domain) => domain.replace("alza_", "alza.");
 const ownedSwatch = (domain) => ownedEl("i", `owned-chart-swatch owned-seg--${domain.replace("alza_", "")}`);
 
-// Výdaje z částek objednávek se zbožím (včetně dopravy, bez zrušených) – každá Alza ve své měně. Vrácené zboží se
-// odečte (cena kusu × kusy u nákupů ve stavu „vráceno“; známe jen u objednávek s načteným detailem).
-// inPeriod(čas) omezí součet na období, groupOf(čas) určí skupinu (výchozí rok; u grafu měsíců číslo měsíce).
-// [{ year (skupina), domain, count, total (už bez vráceného), returned }]
-function getOwnedSpending(orders, rows, inPeriod = () => true, groupOf = (time) => new Date(time).getFullYear()) {
-  const groups = new Map(); // "skupina|doména" → záznam
-  const entryOf = (time, domain) => {
-    const year = groupOf(time);
-    if (!groups.has(`${year}|${domain}`)) groups.set(`${year}|${domain}`, { year, domain, count: 0, total: 0, returned: 0 });
-    return groups.get(`${year}|${domain}`);
-  };
-  Object.entries(orders).forEach(([domain, list]) => {
-    if (!isKnownDomain(domain) || !ownedIsObject(list)) return;
-    Object.values(list).forEach((order) => {
-      const [time, total] = Array.isArray(order) ? order : [];
-      if (!Number.isFinite(time) || !inPeriod(time)) return;
-      const entry = entryOf(time, domain);
-      entry.count++;
-      entry.total += Number(total) || 0;
-    });
-  });
-  rows.forEach(({ product, buy }) => {
-    if (buy.ret && buy.p > 0 && inPeriod(buy.t) && groups.has(`${groupOf(buy.t)}|${product.domain}`)) entryOf(buy.t, product.domain).returned += buy.p * (buy.n || 1);
-  });
-  return [...groups.values()].map((entry) => ({ ...entry, returned: Math.min(entry.returned, entry.total), total: Math.max(0, entry.total - entry.returned) }));
-}
-
 const ownedCurrency = (domain) => AlzaCore.domains[domain].currency;
 const ownedInCrowns = ({ domain, total }) => total * (OWNED_RATES[ownedCurrency(domain)] || 0);
 
@@ -370,7 +360,7 @@ function ownedRange(year, month = null) {
 // Součet objednávek v rozsahu: částky po doménách, počet objednávek a hodnota ve společné měně (pro procenta)
 function getOwnedRangeSum({ from, to }) {
   const sum = { totals: {}, count: 0, value: 0 };
-  getOwnedSpending(ownedOrders, ownedRows, (time) => time >= from && time < to).forEach((entry) => {
+  AlzaCore.getOwnedSpending(ownedOrders, ownedRows, (time) => time >= from && time < to).forEach((entry) => {
     sum.totals[entry.domain] = (sum.totals[entry.domain] || 0) + entry.total;
     sum.count += entry.count;
     sum.value += ownedInCrowns(entry);
@@ -447,8 +437,8 @@ function buildOwnedChart(columns, { label, legend = null, className = "" }) {
     });
     bars.appendChild(stack);
     entries.forEach((entry) => {
-      const parts = [AlzaCore.formatPrice(entry.total, entry.domain), t("ownedOrdersCount", entry.count)];
-      if (entry.returned > 0) parts.push(t("ownedReturnedAmount", AlzaCore.formatPrice(entry.returned, entry.domain)));
+      const parts = [AlzaCore.formatPrice(entry.total, entry.domain, ownedNetRate(entry.domain)), t("ownedOrdersCount", entry.count)];
+      if (entry.returned > 0) parts.push(t("ownedReturnedAmount", AlzaCore.formatPrice(entry.returned, entry.domain, ownedNetRate(entry.domain))));
       spoken.push(`${ownedDomainName(entry.domain)}: ${parts.join(", ")}`);
       tip.appendChild(ownedEl("div", "owned-chart-tip-row")).append(ownedSwatch(entry.domain), `${ownedDomainName(entry.domain)}: ${parts.join(" · ")}`);
     });
@@ -475,7 +465,7 @@ function buildOwnedChart(columns, { label, legend = null, className = "" }) {
 // Roční graf, poznámka pod ním (co se počítá, případně kurz přepočtu) a tabulka týchž čísel
 function renderOwnedSpending(orders, rows) {
   const block = document.getElementById("ownedSpending");
-  const spending = getOwnedSpending(orders, rows);
+  const spending = AlzaCore.getOwnedSpending(orders, rows);
   block.hidden = spending.length === 0;
   ownedScale = null;
   if (spending.length === 0) return;
@@ -526,8 +516,8 @@ function renderOwnedSpending(orders, rows) {
       cell(row, String(year));
       cell(row, domain.replace("alza_", "."));
       cell(row, String(count));
-      cell(row, returned > 0 ? AlzaCore.formatPrice(returned, domain) : "–");
-      cell(row, AlzaCore.formatPrice(total, domain));
+      cell(row, returned > 0 ? AlzaCore.formatPrice(returned, domain, ownedNetRate(domain)) : "–");
+      cell(row, AlzaCore.formatPrice(total, domain, ownedNetRate(domain)));
     });
   document.getElementById("ownedSpendingTable").replaceChildren(table);
 }
@@ -547,8 +537,8 @@ function renderOwnedMonths(year) {
   ownedMonthsYear = year;
   const monthOf = (time) => new Date(time).getMonth();
   const inYear = (wanted) => (time) => new Date(time).getFullYear() === wanted;
-  const spending = getOwnedSpending(ownedOrders, ownedRows, inYear(year), monthOf);
-  const before = getOwnedSpending(ownedOrders, ownedRows, inYear(year - 1), monthOf);
+  const spending = AlzaCore.getOwnedSpending(ownedOrders, ownedRows, inYear(year), monthOf);
+  const before = AlzaCore.getOwnedSpending(ownedOrders, ownedRows, inYear(year - 1), monthOf);
   const now = Date.now();
   const columns = Array.from({ length: 12 }, (_, month) => ({
     name: new Date(year, month, 1).toLocaleString(ui.locale, { month: "short" }),
@@ -655,7 +645,7 @@ async function renderOwnedRestock(rows) {
       if (current > 0) {
         const seenAt = Math.max(Number(latest.s) || 0, Number(latest.t) || 0);
         const fresh = seenAt >= now - AlzaCore.restockPriceMaxAgeDays * AlzaCore.dayMs;
-        const amount = AlzaCore.formatPrice(current, product.domain);
+        const amount = AlzaCore.formatPrice(current, product.domain, ownedItemNetRate(product.domain, key));
         const price = Object.assign(document.createElement("span"), { className: "restock-price", textContent: fresh ? t("ownedRestockPrice", amount) : t("ownedRestockPriceAt", amount, formatDate(seenAt)) });
         if (fresh) {
           const verdict = AlzaCore.getPriceVerdict(entries, current, now);
@@ -685,7 +675,7 @@ async function renderOwnedApplus(rows) {
   if (element.hidden) return;
   const sum = (amounts) =>
     Object.entries(amounts)
-      .map(([domain, amount]) => AlzaCore.formatPrice(amount, domain))
+      .map(([domain, amount]) => AlzaCore.formatPrice(amount, domain, ownedNetRate(domain)))
       .join(" + ");
   const saving = sum(estimate.saving);
   // U člena: co ušetřil nákupy za cenu AlzaPlus+ a oč zaplatil víc u ostatních (než členem byl, nebo bez přihlášení)
@@ -780,7 +770,7 @@ document.getElementById("ownedEnable").addEventListener("click", () => {
 });
 
 document.getElementById("ownedDelete").addEventListener("click", async () => {
-  if (!confirm(t("ownedDeleteConfirm"))) return;
+  if (!(await confirmDialog({ title: t("ownedDeleteTitle"), text: t("ownedDeleteConfirm") }))) return;
   // I nákupy jiných účtů Alzy odložené stranou (ownedAccounts) – „smazat načtené nákupy“ znamená všechny
   await AlzaStore.run({ type: "remove", keys: [OWNED_KEY, OWNED_ORDERS_KEY, OWNED_SYNC_KEY, AlzaCore.storageKeys.ownedAccounts] });
 });
@@ -789,7 +779,12 @@ const renderOwnedFirstPage = () => {
   ownedView.page = 0;
   renderOwnedTable();
 };
-ownedSearch.addEventListener("input", renderOwnedFirstPage);
+// Hledání až po krátké pauze v psaní (jako hledání v Uložených datech) – tabulka se nepřekresluje po každém písmenu
+let ownedSearchTimeout = null;
+ownedSearch.addEventListener("input", () => {
+  clearTimeout(ownedSearchTimeout);
+  ownedSearchTimeout = setTimeout(renderOwnedFirstPage, 150);
+});
 ownedFilter.addEventListener("change", renderOwnedFirstPage);
 ownedMonth.addEventListener("change", renderOwnedFirstPage);
 // Rok: měsíc jde vybrat jen s rokem; změna roku měsíc ruší

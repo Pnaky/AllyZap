@@ -3,22 +3,29 @@
 
     python3 -I make-xcode.py <safari> <web-extension> <iconset> <výstup> <verze> <číslo sestavení> <tým> <bundle id>
 
-Stejné zdrojáky jako safari/build.sh (macos/App, macos/Extension, macos/Shared), Info.plist podle build.sh – navíc
-bez nepodepsané varianty a s ITSAppUsesNonExemptEncryption = false. Projekt je ve formátu Xcode 27 (project.xcproj,
-JSON); Xcode při sestavení sám doplní údaje o SDK a nástrojích (DTXcode, DTSDKName…), které App Store kontroluje.
-Podpis automaticky týmem <tým> – certifikáty a profily si xcodebuild vyžádá sám (-allowProvisioningUpdates).
+Stejné zdrojáky jako safari/build.sh (macos/App, macos/Extension, macos/Shared) a stejný Info.plist – oba ho berou
+z tools/info_plist.py (tady s proměnnými Xcode a bez nepodepsané varianty). Projekt je ve formátu Xcode 27
+(project.xcproj, JSON); Xcode při sestavení sám doplní údaje o SDK a nástrojích (DTXcode, DTSDKName…), které App Store
+kontroluje. Podpis automaticky týmem <tým> – certifikáty a profily si xcodebuild vyžádá sám (-allowProvisioningUpdates).
 """
 
+import importlib.util
 import json
 import plistlib
 import shutil
 import sys
 from pathlib import Path
 
-APP_NAME = "AllyZap"
-EXT_NAME = "AllyZap Extension"
-MIN_MACOS = "13.0"
-COPYRIGHT = "AllyZap © Jan Pňakovič, GNU GPL v3.0. Bez vztahu k Alza.cz a.s."
+# Společný Info.plist a konstanty (python3 -I nepřidává složku skriptu do sys.path – načíst podle cesty; bez
+# __pycache__ ve zdrojácích)
+sys.dont_write_bytecode = True
+_spec = importlib.util.spec_from_file_location("info_plist", Path(__file__).resolve().parent / "info_plist.py")
+info_plist = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(info_plist)
+
+APP_NAME = info_plist.APP_NAME
+EXT_NAME = info_plist.EXT_NAME
+MIN_MACOS = info_plist.MIN_MACOS
 
 
 def fail(message):
@@ -68,46 +75,11 @@ def main():
     (icon_set / "Contents.json").write_text(json.dumps({"images": images, "info": {"author": "xcode", "version": 1}}, indent=2))
     (out / "App/Assets.xcassets/Contents.json").write_text(json.dumps({"info": {"author": "xcode", "version": 1}}, indent=2))
 
-    # Info.plist – proměnné doplní Xcode z nastavení sestavení
-    common = {
-        "CFBundleDevelopmentRegion": "en",
-        "CFBundleExecutable": "$(EXECUTABLE_NAME)",
-        "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
-        "CFBundleInfoDictionaryVersion": "6.0",
-        "CFBundleShortVersionString": "$(MARKETING_VERSION)",
-        "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
-        "LSMinimumSystemVersion": "$(MACOSX_DEPLOYMENT_TARGET)",
-        "NSHumanReadableCopyright": COPYRIGHT,
-    }
-    app_plist = {
-        **common,
-        "CFBundleAllowMixedLocalizations": True,
-        "CFBundleLocalizations": languages,
-        "CFBundleDisplayName": APP_NAME,
-        "CFBundleName": APP_NAME,
-        "CFBundlePackageType": "APPL",
-        "LSApplicationCategoryType": "public.app-category.shopping",
-        "NSHighResolutionCapable": True,
-        "NSPrincipalClass": "NSApplication",
-        # Aplikace nic nešifruje (síť má jen Safari) – App Store Connect se pak na šifrování neptá
-        "ITSAppUsesNonExemptEncryption": False,
-        "AlzaExtensionBundleIdentifier": ext_id,
-        "AlzaAdHocSigned": False,
-    }
-    ext_plist = {
-        **common,
-        "CFBundleDisplayName": APP_NAME,
-        "CFBundleName": EXT_NAME,
-        "CFBundlePackageType": "$(PRODUCT_BUNDLE_PACKAGE_TYPE)",
-        "NSExtension": {
-            "NSExtensionPointIdentifier": "com.apple.Safari.web-extension",
-            "NSExtensionPrincipalClass": "SafariWebExtensionHandler",
-        },
-    }
+    # Info.plist (tools/info_plist.py, stejný jako v build.sh) – proměnné doplní Xcode z nastavení sestavení
     with open(out / "App/Info.plist", "wb") as handle:
-        plistlib.dump(app_plist, handle)
+        plistlib.dump(info_plist.app_plist(info_plist.XCODE, languages, ext_id, ad_hoc=False, xcode=True), handle)
     with open(out / "Extension/Info.plist", "wb") as handle:
-        plistlib.dump(ext_plist, handle)
+        plistlib.dump(info_plist.ext_plist(info_plist.XCODE, xcode=True), handle)
 
     target_settings = {
         "CODE_SIGN_STYLE": "Automatic",

@@ -66,6 +66,11 @@ const NOT_IN_WIZARD = {
   energyHoursPerDay: "podrobnost výpočtu ceny provozu – jen v nastavení",
   monthlyBudget: "volitelný limit – jen v nastavení (Sledování cen)",
   purchaseReturnDays: "podrobnost hlídání po nákupu (Alza Premium: 30 dní) – jen v nastavení (Sledování cen)",
+  extraTheme: "volba AllyZap Extra – jen v nastavení (AllyZap Extra)",
+  extraIcon: "volba AllyZap Extra – jen v nastavení (AllyZap Extra)",
+  darkAlza: "volba AllyZap Extra – jen v nastavení (AllyZap Extra)",
+  uiTheme: "vzhled rozšíření – jen v nastavení (Obecné), výchozí podle systému",
+  monthlySummary: "volba AllyZap Extra – jen v nastavení (AllyZap Extra)",
 };
 
 test("průvodce: každá volba nastavení je v průvodci, nebo na seznamu výjimek", () => {

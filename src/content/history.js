@@ -2,8 +2,9 @@
 // Načítá se po content.js a před content/start.js (manifest) – metody sdílí objekt AlzaPriceTracker
 Object.assign(AlzaPriceTracker, {
   // === Historie cen ===
-  // Každý produkt má vlastní klíč, takže běžné zobrazení seznamu historii vůbec nečte
-  // a hlavní záznam cen nebobtná. Ukládá se jen změna cen/dostupnosti (záznam { t, s, p, a }):
+  // Každý produkt má vlastní klíč, takže hlavní záznam cen nebobtná. Řádky seznamu a košíku čtou historii (hodnocení
+  // cen) jedním čtením za průchod a drží ji v mezipaměti (getDisplayHistories); dialog a karta detailu čtou čerstvou
+  // (getDisplayHistory). Ukládá se jen změna cen/dostupnosti (záznam { t, s, p, a }):
   //   t = kdy byl stav poprvé zjištěn, s = poslední kontrola se stejným stavem,
   //   p = { typ: cena }, a = kód dostupnosti (in/order/expected/out, jinak text, null = neznámá)
 
@@ -20,6 +21,85 @@ Object.assign(AlzaPriceTracker, {
   // Pro zobrazení – bez záznamů, které se liší jen názvem produktu (nezapisovat zpět)
   async getDisplayHistory(productUrl) {
     return AlzaCore.getPriceChangeHistory(await this.getPriceHistory(productUrl));
+  },
+
+  // Historie pro zobrazení u víc produktů (řádky seznamu, košík): Map(adresa → záznamy). Co je v mezipaměti, se nečte;
+  // ostatní jedním čtením storage pro všechny produkty – i když je chtějí řádky jednotlivě během téhož průchodu
+  // (queueHistoryRead). Vrácená pole jsou sdílená, nemění se
+  async getDisplayHistories(urls) {
+    this.watchHistoryCache();
+    const cache = this.state.historyCache;
+    const result = new Map();
+    const missing = [];
+    urls.forEach((url) => {
+      const key = this.getProductKey(url);
+      if (cache.has(key)) result.set(url, cache.get(key));
+      else missing.push(url);
+    });
+    if (missing.length > 0) {
+      const loaded = await this.queueHistoryRead(missing);
+      missing.forEach((url) => result.set(url, loaded.get(this.getProductKey(url)) || []));
+    }
+    return result;
+  },
+
+  // Čtení historie odložené na konec synchronního průchodu (mikroúloha): žádosti všech řádků vykreslených najednou
+  // se sloučí do jednoho chrome.storage.local.get. Vrací Map(klíč produktu → záznamy)
+  queueHistoryRead(urls) {
+    let batch = this.state.historyBatch;
+    if (!batch) {
+      batch = { urls: new Set() };
+      batch.promise = Promise.resolve().then(() => {
+        if (this.state.historyBatch === batch) this.state.historyBatch = null;
+        return this.readHistories([...batch.urls]);
+      });
+      this.state.historyBatch = batch;
+    }
+    urls.forEach((url) => batch.urls.add(url));
+    return batch.promise;
+  },
+
+  async readHistories(urls) {
+    const { historyReading: reading, historyDirty: dirty } = this.state;
+    const keys = new Map(urls.map((url) => [this.getProductKey(url), this.getHistoryKey(url)]));
+    keys.forEach((storageKey, key) => reading.set(key, (reading.get(key) || 0) + 1));
+    let data;
+    try {
+      data = await this.getStorageData([...keys.values()]);
+    } finally {
+      keys.forEach((storageKey, key) => {
+        const left = reading.get(key) - 1;
+        if (left > 0) reading.set(key, left);
+        else reading.delete(key);
+      });
+    }
+    const result = new Map();
+    keys.forEach((storageKey, key) => {
+      const entries = AlzaCore.getPriceChangeHistory(AlzaCore.normalizeHistory(data[storageKey], this.state.language));
+      result.set(key, entries);
+      // Historie se během čtení změnila – přečtené může být staré, do mezipaměti nejde (příště se přečte znovu)
+      if (!dirty.has(key)) this.state.historyCache.set(key, entries);
+      if (!reading.has(key)) dirty.delete(key);
+    });
+    return result;
+  },
+
+  // Mezipaměť historie podle změn ve storage (zápis z tohoto seznamu, kontrola na pozadí, jiná záložka) – jako
+  // state.priceRecords. Posluchač jednou za stránku
+  watchHistoryCache() {
+    if (this.state.historyCache) return;
+    Object.assign(this.state, { historyCache: new Map(), historyReading: new Map(), historyDirty: new Set() });
+    const prefix = AlzaCore.storagePrefixes.history;
+    const domainPrefix = `${prefix}${this.getAlzaDomain()}_`;
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local") return;
+      Object.keys(changes).forEach((storageKey) => {
+        if (!storageKey.startsWith(domainPrefix)) return;
+        const key = storageKey.slice(prefix.length);
+        this.state.historyCache.delete(key);
+        if (this.state.historyReading.has(key)) this.state.historyDirty.add(key);
+      });
+    });
   },
 
   getAvailabilityCode(itemElement) {
@@ -107,7 +187,8 @@ Object.assign(AlzaPriceTracker, {
     element.classList.add("alza-price-tracker-history-trigger");
     const hint = this.translate("historyHint");
     this.appendTitle(element, hint);
-    element.addEventListener("click", (event) => {
+    // Dialog ukazuje uloženou historii – jen skutečný klik uživatele (AlzaCore.onTrustedClick)
+    AlzaCore.onTrustedClick(element, (event) => {
       // Po aktualizaci rozšíření (osiřelá stránka) klik nepohltit – dialog by stejně nic nenačetl
       if (!AlzaCore.isContextAlive()) return;
       event.preventDefault();
@@ -127,8 +208,14 @@ Object.assign(AlzaPriceTracker, {
     return data && data.url === itemElement.querySelector(this.selectors.productLink)?.href ? data : null;
   },
 
-  // Volá se z posluchačů kliknutí – chyba vykreslení se zapíše do logu, ne jako nezachycená výjimka
+  // Volá se z posluchačů kliknutí – chyba vykreslení se zapíše do logu, ne jako nezachycená výjimka.
+  // Po aktualizaci rozšíření (osiřelá stránka) dialog neotevřít: historie by nešla načíst a dialog by z karty detailu
+  // ukázal jen staré údaje karty s „Zatím žádná historie“ – místo něj upozornění s obnovením stránky (content/notices.js)
   openHistoryDialog(product, productData, options = {}) {
+    if (!AlzaCore.isContextAlive()) {
+      this.showUpdateNotice();
+      return Promise.resolve();
+    }
     return this.renderHistoryDialog(product, productData, options).catch((error) => console.error("Error opening price history:", error));
   },
 
@@ -142,42 +229,47 @@ Object.assign(AlzaPriceTracker, {
     }
 
     document.querySelector(".alza-price-tracker-history")?.remove();
+    // Ceny bez DPH: dialog sazbou DPH tohoto produktu (na detailu jinak sazba ze stránky)
+    this.state.dialogVatRate = AlzaCore.getRecordVatRate(productData);
 
-    // Padding je až na vnitřním boxu, takže klik přímo na <dialog> je klik na backdrop
-    const dialog = this.createEl("dialog", "alza-price-tracker-history");
-    const body = this.createEl("div", "alza-price-tracker-history-body");
-    dialog.appendChild(body);
-
-    // Záhlaví: obrázek + název produktu (odkaz), nad ním drobný štítek "Historie cen"
-    const header = this.createEl("div", "alza-price-tracker-history-header");
-    if (product.image) {
-      const image = this.createEl("img", "alza-price-tracker-history-image");
-      image.src = product.image;
-      image.alt = "";
-      header.appendChild(image);
-    }
-    const heading = this.createEl("div", "alza-price-tracker-history-heading");
+    // Společný dialog rozšíření (AlzaDialog, src/shared/dialog.js – záhlaví „AllyZap · Historie cen“ s křížkem), širší
+    // a bez rámečku kolem obsahu (statistiky, graf, tabulka). Fokus na název produktu (cílová cena z karty: do pole cíle)
+    // – ne na křížek
     const productLink = this.createEl("a", "alza-price-tracker-history-product", product.name);
     productLink.href = product.url;
     productLink.target = "_blank";
     productLink.rel = "noopener";
-    // Nad názvem logo rozšíření a „AllyZap · Historie cen“ (logo v css/main.css – jako štítek lišt a karty)
-    heading.append(this.createEl("div", "alza-price-tracker-history-eyebrow", `AllyZap · ${this.translate("historyTitle")}`), productLink);
-    const closeButton = AlzaIcons.prepend(this.createEl("button", "alza-price-tracker-history-close"), "close");
-    closeButton.type = "button";
-    closeButton.title = this.translate("close");
-    closeButton.setAttribute("aria-label", this.translate("close"));
-    closeButton.addEventListener("click", () => dialog.close());
-    header.append(heading);
+    const { dialog, body, header, heading, closeButton } = AlzaDialog.open({
+      title: this.translate("historyTitle"),
+      className: "alza-price-tracker-history-dialog",
+      closeLabel: this.translate("close"),
+      section: false,
+      // Bez cílové ceny fokus na celý dialog (tabindex -1, bez rámečku) – odkaz na produkt v nadpisu by po otevření
+      // dostal rámeček jako z klávesnice; Tab pak jde na první prvek
+      focus: focusTarget
+        ? ".alza-price-tracker-history-target-input"
+        : () => {
+            dialog.tabIndex = -1;
+            dialog.focus({ preventScroll: true });
+          },
+      onClose: () => (this.state.dialogVatRate = null),
+    });
+
+    // Záhlaví: obrázek + název produktu (odkaz) pod štítkem „AllyZap · Historie cen“
+    if (product.image) {
+      const image = this.createEl("img", "alza-price-tracker-history-image");
+      image.src = product.image;
+      image.alt = "";
+      header.prepend(image);
+    }
+    heading.append(productLink);
     // Poslední kontrola jako drobný údaj vedle křížku (dřív samostatná dlaždice – přetékala do druhého řádku)
     if (entries.length > 0) {
       const lastCheck = this.formatDateTime(entries[entries.length - 1].s);
-      header.appendChild(this.createEl("div", "alza-price-tracker-history-checked", `${this.translate("lastCheck")}: ${lastCheck}`));
+      header.insertBefore(this.createEl("div", "alza-price-tracker-history-checked", `${this.translate("lastCheck")}: ${lastCheck}`), closeButton);
     }
-    header.appendChild(closeButton);
 
     body.append(
-      header,
       this.createHistoryStats(entries, productData),
       ...this.createPriceNotices(entries, productData),
       this.createTargetSection(product, entries, productData)
@@ -192,15 +284,6 @@ Object.assign(AlzaPriceTracker, {
     } else {
       body.append(this.createEl("p", "alza-price-tracker-history-empty", this.getNoPriceNote(entries) || this.translate("historyEmpty")));
     }
-
-    dialog.addEventListener("click", (event) => {
-      if (event.target === dialog) dialog.close();
-    });
-    dialog.addEventListener("close", () => dialog.remove());
-
-    document.body.appendChild(dialog);
-    dialog.showModal();
-    if (focusTarget) dialog.querySelector(".alza-price-tracker-history-target-input")?.focus();
   },
 
   // Historie bez jediné ceny (typicky "Prodej skončil" nebo dlouhodobě nedostupné): místo "zatím žádná

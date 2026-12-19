@@ -45,6 +45,8 @@ const config = {
   cleanupRecountMs: 60 * 60 * 1000,
   offlineRetryMs: 15 * 60 * 1000,
   notificationImageTimeoutMs: 5000,
+  orderDetailSpacingMs: 300, // Rozestup dotazů na detail objednávky ze stránek rozšíření (fetchOrderDetail)
+  orderDetailBlockMs: 5 * 60 * 1000, // Po odmítnutí (403 / 429) se na detaily objednávek tak dlouho neptá
 };
 
 let running = false;
@@ -88,9 +90,7 @@ const staleRunReset = (async () => {
   await resumeDeferred(Boolean(recovered)).catch((error) => console.error("Odložené notifikace se po startu nepodařilo ohlásit:", error));
   // Číslo na ikoně se po restartu prohlížeče ztratí. Návrh čistky čte celé storage – při častém probouzení
   // workeru (alarm, zprávy ze záložek) ho přepočítat nejvýš jednou za cleanupRecountMs, jinak jen ikona
-  const { [CLEANUP_KEY]: cleanup } = await chrome.storage.local.get(CLEANUP_KEY);
-  if (Date.now() - (cleanup?.checkedAt || 0) >= config.cleanupRecountMs) await updateCleanup();
-  else await withStateLock(async () => updateBadge(await getState()));
+  await updateCleanup({ ifDue: true });
 })().catch((error) => console.error("Stav po startu se nepodařilo obnovit:", error)); // Jinak by každý běh skončil na await
 
 // === Plánování ===
@@ -125,6 +125,13 @@ function scheduleAlarm(options) {
 // Kód na nejvyšší úrovni běží při každém startu workeru – i po instalaci a spuštění prohlížeče
 scheduleAlarm();
 
+// AllyZap Extra: ikona na liště podle volby extraIcon (jen s Extra, jinak výchozí)
+async function applyToolbarIcon(settings = null) {
+  const current = settings || (await AlzaCore.getSettings());
+  await chrome.action.setIcon({ path: AlzaExtra.getIconPaths(AlzaExtra.getIcon(current)) });
+}
+applyToolbarIcon().catch((error) => console.error("Ikonu na liště se nepodařilo nastavit:", error));
+
 // Změna frekvence nebo času kontroly v nastavení; změna lhůty pro vrácení přepočítá lhůtu u načtených nákupů
 chrome.storage.onChanged.addListener((changes, area) => {
   const change = changes[AlzaCore.storageKeys.settings];
@@ -132,6 +139,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const before = { ...AlzaCore.defaultSettings, ...change.oldValue };
   const after = { ...AlzaCore.defaultSettings, ...change.newValue };
   if (before.checkSchedule !== after.checkSchedule || before.checkTime !== after.checkTime) scheduleAlarm({ reset: true });
+  if (AlzaExtra.getIcon(before) !== AlzaExtra.getIcon(after)) applyToolbarIcon(after).catch((error) => console.error("Ikonu na liště se nepodařilo nastavit:", error));
   const days = AlzaCore.getPurchaseReturnDays(after);
   if (AlzaCore.getPurchaseReturnDays(before) !== days) {
     AlzaStore.run({ type: "setPurchaseReturnDays", days }).catch((error) => console.error("Lhůtu pro vrácení se nepodařilo přepočítat:", error));
@@ -145,6 +153,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   if (reason === "install") {
     markNewsSeen().catch((error) => console.error("Novinky se nepodařilo označit jako viděné:", error));
+    // Upoutávka na Extra v popupu až po pár dnech (AlzaCore.getExtraTeaser) – průvodce Extra právě nabídne
+    AlzaStore.run({ type: "assign", key: AlzaCore.storageKeys.extraState, values: { installedAt: Date.now() } }).catch(() => {});
     chrome.tabs.create({ url: chrome.runtime.getURL("src/welcome/welcome.html") });
   }
   if (reason === "update") showReleaseNews(previousVersion).catch((error) => console.error("Novinky se nepodařilo ukázat:", error));
@@ -177,7 +187,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     flushPendingNotifications().catch((error) => console.error("Odložené notifikace se nepodařilo odeslat:", error));
     return;
   }
-  // Další pokus o doručení notifikací, které prohlížeč nepřijal (requeueNotifications) – připomínek se netýká
+  // Další pokus o doručení notifikací, které prohlížeč nepřijal (settleNotifications) – připomínek se netýká
   if (alarm.name === NOTIFY_RETRY_ALARM_NAME) {
     flushPendingNotifications({ reminders: false }).catch((error) => console.error("Nedoručené notifikace se nepodařilo odeslat:", error));
     return;
@@ -191,10 +201,20 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   runWatch({ force: false, trigger: "alarm" });
 });
 
+// Akce, které posílají jen stránky rozšíření (popup, nastavení, průvodce, Rok s AllyZap) – ze stránky Alzy (content
+// script) se odmítnou: skript na stránce Alzy, který by se dostal k posílání zpráv, nesmí spouštět dotazy na účet
+// (detaily objednávek, Moje nákupy) ani kontroly a notifikace. Content scripty posílají jen fetchProductPage,
+// cashbackTerms, openOptions, watchSeen, watchLoginSeen a operace úložiště (AlzaStore.contentOps)
+const EXTENSION_PAGE_ACTIONS = new Set(["watchRunNow", "ownedSync", "watchTestNotifications", "cleanupRefresh", "orderPlace", "orderDocuments", "ownedInvoice"]);
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Zápis do storage z content scriptu, popupu nebo nastavení (AlzaStore.run) – content script (stránka Alzy) smí
   // jen vyjmenované operace (AlzaStore.contentOps), proto i odesílatel
   if (AlzaStore.handleMessage(message, sendResponse, sender)) return true;
+  if (EXTENSION_PAGE_ACTIONS.has(message?.action) && AlzaStore.isContentSender(sender)) {
+    sendResponse({ error: `Akce není ze stránky Alzy povolená (${message.action})` });
+    return;
+  }
   // Stránka produktu pro otevřený seznam (content.js) – stažení a rozbor mimo hlavní vlákno stránky
   if (message?.action === "fetchProductPage") {
     withProductPages(() => ProductPages.fetch(message.url))
@@ -207,12 +227,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   // Moje nákupy: odkaz na fakturu k nákupu (PDF) – detail objednávky se načte až teď, odkaz se neukládá
+  // Chyba = { error, blocked? } – blocked: true = Alza dotazy na detaily objednávek odmítá (fetchOrderDetail)
   if (message?.action === "ownedInvoice") {
     getOwnedInvoice(message).then(sendResponse, async (error) => {
       const settings = await AlzaCore.getSettings().catch(() => ({}));
       const lang = AlzaCore.getDisplayLanguage(settings, AlzaCore.domains[message.domain]?.lang || "cz");
-      sendResponse({ error: AlzaCore.localizeError(lang, error?.message || error) });
+      sendResponse({ error: AlzaCore.localizeError(lang, error?.message || error), ...(error?.blocked && { blocked: true }) });
     });
+    return true;
+  }
+  // Místo doručení v přehledu roku (AllyZap Extra): dočtení detailu jedné objednávky
+  if (message?.action === "orderPlace") {
+    getOrderPlace(message).then(sendResponse, (error) => sendResponse(orderDetailError(error)));
+    return true;
+  }
+  // Faktury za rok (AllyZap Extra, options-invoices.js): doklady jedné objednávky
+  if (message?.action === "orderDocuments") {
+    getOrderDocuments(message).then(sendResponse, (error) => sendResponse(orderDetailError(error)));
     return true;
   }
   // Odkaz z vloženého prvku na Alze do nastavení (content script stránku nastavení sám otevřít neumí): jen známá kotva
@@ -229,7 +260,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     });
     return true;
   }
-  // Nastavení po smazání dat / popup po odložení návrhu čistky
+  // Nastavení po smazání dat / popup po skrytí návrhu čistky
   if (message?.action === "cleanupRefresh") {
     updateCleanup().catch((error) => console.error("Návrh čistky se nepodařilo přepočítat:", error));
     return;
@@ -242,7 +273,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.action === "ownedSync") {
     // stayAwake: odpověď na zprávu uspání stránky na pozadí neodloží, načítání archivu trvá i minuty
     stayAwake(() => syncOwned(true))
-      .then((result) => processWarrantyReminders().catch(() => {}).then(() => result))
+      .then((result) => processWarrantyReminders().then(() => result)) // Chybu připomínek zachytí fronta sama
       .then(sendResponse, (error) => sendResponse({ status: "error", error: String(error?.message || error), domains: {} }));
     return true;
   }
@@ -255,13 +286,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   runWatch({ force: true, trigger: "manual" });
 });
 
+// Cíl kliknutí na měsíční souhrn (AllyZap Extra) – stránka rozšíření Rok s AllyZap, ne adresa Alzy
+const YEAR_PAGE_TARGET = "allyzap:year";
+
 // Cíl kliknutí – klíč za notifikaci, ať se souběžné vytvoření a zavření více notifikací nepřepisují
 const notifyTargetKey = (notificationId) => `notifyTarget_${notificationId}`;
 
 chrome.notifications.onClicked.addListener(async (notificationId) => {
   const key = notifyTargetKey(notificationId);
   const { [key]: url } = await chrome.storage.session.get(key);
-  if (AlzaCore.isAlzaUrl(url)) chrome.tabs.create({ url });
+  if (url === YEAR_PAGE_TARGET) chrome.tabs.create({ url: chrome.runtime.getURL("src/extra/year.html") });
+  else if (AlzaCore.isAlzaUrl(url)) {
+    // AllyZap Extra: kód partnera jen u kliku na notifikaci a jen se zapnutými partnerskými odkazy
+    // (ne po nedávné návštěvě přes jiného partnera – storageKeys.partnerVisits)
+    const settings = await AlzaCore.getSettings().catch(() => null);
+    const visitsKey = AlzaCore.storageKeys.partnerVisits;
+    const visits = await chrome.storage.local.get(visitsKey).then((data) => data?.[visitsKey] || null, () => null);
+    chrome.tabs.create({ url: AlzaExtra.affiliateUrl(url, settings, visits) });
+    recordJournal({ type: "click", url }).catch(() => {});
+  }
   chrome.notifications.clear(notificationId);
 });
 
@@ -271,7 +314,7 @@ chrome.notifications.onClosed.addListener((notificationId) => chrome.storage.ses
 // === Stránka produktu ===
 
 // ProductPages (v Chromu offscreen dokument) sdílí kontrola na pozadí a otevřené seznamy – zavře se, až ho
-// nepotřebuje nikdo
+// nepotřebuje nikdo (v Chromu až po chvíli nečinnosti – chrome/product-pages.js)
 const productPagesUse = { users: 0, opening: null, closing: null };
 
 async function acquireProductPages() {
@@ -295,13 +338,17 @@ async function releaseProductPages() {
   await productPagesUse.closing;
 }
 
-async function withProductPages(task) {
-  await acquireProductPages();
-  try {
-    return await task();
-  } finally {
-    await releaseProductPages();
-  }
+// stayAwake: stránka seznamu a termíny cashbacku chodí i mimo běh kontroly (ten má stayAwake celý) – Firefox by jinak
+// stránku na pozadí uprostřed stahování uspal
+function withProductPages(task) {
+  return stayAwake(async () => {
+    await acquireProductPages();
+    try {
+      return await task();
+    } finally {
+      await releaseProductPages();
+    }
+  });
 }
 
 // Jeden pokus navíc jen u přechodné chyby (síť, timeout, 429, 5xx) – 404 ani přesměrování opakování nespraví
@@ -322,16 +369,7 @@ async function fetchProduct(url) {
 async function fetchCommodityList(list) {
   const url = `${AlzaCore.domains[list.domain].origin}/services/restservice.svc/v1/getCommodityLists/${encodeURIComponent(list.listId)}`;
   try {
-    const response = await fetch(url, {
-      credentials: "include",
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(config.listFetchTimeoutMs),
-    });
-    if (!response.ok) return { ok: false, error: `HTTP ${response.status}` };
-    // Nepřihlášený → přesměrování na přihlášení / HTML místo JSON
-    if (!AlzaCore.isAlzaUrl(response.url)) return { ok: false, error: "přesměrováno mimo Alzu" };
-    if (!/json/i.test(response.headers.get("content-type") || "")) return { ok: false, error: "odpověď není JSON (nepřihlášen?)" };
-    return { ok: true, data: await response.json() };
+    return { ok: true, data: await fetchAlzaJson(url) };
   } catch (error) {
     return { ok: false, error: error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : String(error?.message || error) };
   }
@@ -375,6 +413,8 @@ async function syncWatchedLists(log) {
 // domény, kde se objednávky už načítaly (uživatel tam nakupuje přihlášený). Číslo účtu z hlavní stránky Alzy (stažené
 // s přihlášením, „user_se_id“) – jen v paměti, neukládá se
 
+// JSON z API Alzy s přihlášením (obsah seznamů, objednávky, Moje nákupy). Chyba „HTTP <stav>“ (jistič
+// AlzaOrders.createBreaker podle ní pozná odmítnutí); nepřihlášený → přesměrování na přihlášení / HTML místo JSON
 async function fetchAlzaJson(url) {
   const response = await fetch(url, { credentials: "include", headers: { Accept: "application/json" }, signal: AbortSignal.timeout(config.listFetchTimeoutMs) });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -400,13 +440,74 @@ async function getUserId(origin) {
   return id;
 }
 
+// Detail jedné objednávky pro stránky rozšíření (faktura v Mých nákupech, faktury za rok, místo doručení v přehledu
+// roku): stránky se ptají objednávku po objednávce, proto společný rozestup dotazů (orderDetailSpacingMs) a jistič
+// pro všechny – po odmítnutí (HTTP 403 / 429) nebo breakerErrors chybách za sebou (AlzaOrders.createBreaker) se
+// orderDetailBlockMs na Alzu neptá vůbec a výjimka má blocked = true (stránka ukáže, že Alza teď odmítá)
+const orderDetailGate = { queue: Promise.resolve(), lastAt: 0, blockedUntil: 0, reason: "", breaker: AlzaOrders.createBreaker() };
+
+function fetchOrderDetail({ domain, order }) {
+  const task = async () => {
+    if (!AlzaCore.isKnownDomain(domain) || !/^\d{1,20}$/.test(String(order))) throw new Error("neplatná objednávka");
+    const blocked = () => Object.assign(new Error(orderDetailGate.reason || "HTTP 429"), { blocked: true });
+    if (Date.now() < orderDetailGate.blockedUntil) throw blocked();
+    const { origin } = AlzaCore.domains[domain];
+    const userId = await getUserId(origin);
+    if (!userId) throw new Error("nepřihlášen");
+    const wait = orderDetailGate.lastAt + config.orderDetailSpacingMs - Date.now();
+    if (wait > 0) await sleep(wait);
+    orderDetailGate.lastAt = Date.now();
+    let detail;
+    try {
+      detail = await fetchAlzaJson(`${origin}/api/users/${userId}/v1/orders/${encodeURIComponent(order)}/`);
+    } catch (error) {
+      orderDetailGate.breaker.fail(error);
+      if (orderDetailGate.breaker.open) {
+        Object.assign(orderDetailGate, { blockedUntil: Date.now() + config.orderDetailBlockMs, reason: String(error?.message || error), breaker: AlzaOrders.createBreaker() });
+        throw blocked();
+      }
+      throw error;
+    }
+    orderDetailGate.breaker.ok();
+    // Detail bez parts (změna API) – z takového nejde číst zboží, místo doručení ani doklady
+    if (!Array.isArray(detail?.parts)) throw new Error("detail objednávky má neznámý tvar");
+    return detail;
+  };
+  // Po sobě – rozestup platí i pro souběžné dotazy z více stránek
+  const run = orderDetailGate.queue.then(task);
+  orderDetailGate.queue = run.catch(() => {});
+  return run;
+}
+
+// Chybová odpověď stránkám: { error, blocked? }
+function orderDetailError(error) {
+  return { error: String(error?.message || error), ...(error?.blocked && { blocked: true }) };
+}
+
+// Místo doručení k objednávce, jejíž detail Moje nákupy načetly dřív, než se místo ukládalo: jeden dotaz na detail.
+// Detail se nezahodí – zapíše se stejně jako při načítání Mých nákupů (ceny, vrácení, reklamace + místo doručení)
+async function getOrderPlace({ domain, order }) {
+  const detail = await fetchOrderDetail({ domain, order });
+  const place = AlzaCore.getOrderPlace(detail, domain);
+  await AlzaStore.run({ type: "applyOwnedDetails", domain, results: [{ order: String(order), details: AlzaCore.parseOwnedDetails(detail, domain), place }] });
+  return { place };
+}
+
+// AllyZap Extra – faktury za rok: odkaz na fakturu objednávky a částky s DPH a bez DPH (součet částí se zbožím)
+async function getOrderDocuments({ domain, order }) {
+  const detail = await fetchOrderDetail({ domain, order });
+  const amount = (value) => (typeof value === "number" ? value : AlzaCore.parsePrice(String(value ?? "")) || 0);
+  const parts = AlzaCore.getOrderGoodsParts(detail, domain);
+  return {
+    invoice: AlzaCore.pickOrderInvoice(detail, domain),
+    withVat: parts.reduce((sum, part) => sum + amount(part?.priceInfo?.priceWithVat), 0),
+    withoutVat: parts.reduce((sum, part) => sum + amount(part?.priceInfo?.priceWithoutVat), 0),
+  };
+}
+
 // Faktura k nákupu: { url } (null = objednávka doklad nemá) nebo výjimka (nepřihlášen, chyba Alzy)
 async function getOwnedInvoice({ domain, order, product }) {
-  if (!AlzaCore.isKnownDomain(domain) || !/^\d{1,20}$/.test(String(order))) throw new Error("neplatná objednávka");
-  const { origin } = AlzaCore.domains[domain];
-  const userId = await getUserId(origin);
-  if (!userId) throw new Error("nepřihlášen");
-  const detail = await fetchAlzaJson(`${origin}/api/users/${userId}/v1/orders/${encodeURIComponent(order)}/`);
+  const detail = await fetchOrderDetail({ domain, order });
   return { url: AlzaCore.pickOrderInvoice(detail, domain, product) };
 }
 
@@ -504,12 +605,63 @@ async function runOwnedSync(force) {
 // jednou za nákup, kliknutí otevře objednávku na Alze. V tichých hodinách se odloží do jejich konce (alarm
 // alzaQuietEnd → flushPendingNotifications) – denní kontrola v tichých hodinách by ji jinak neposlala nikdy.
 // Po sobě: souběžné zpracování (běh na pozadí + tlačítko „Načíst“) by stejnou připomínku poslalo dvakrát
-let warrantyRemindersQueue = Promise.resolve();
 function processWarrantyReminders() {
-  warrantyRemindersQueue = warrantyRemindersQueue
-    .then(() => sendWarrantyReminders())
-    .catch((error) => console.error("Připomínky konce záruky se nepodařilo odeslat:", error));
-  return warrantyRemindersQueue;
+  return runSerial("warranty", sendWarrantyReminders, "Připomínky konce záruky se nepodařilo odeslat:");
+}
+
+// Úloha po sobě s ostatními téhož jména (name): další volání počká na dokončení předchozího – souběžné zpracování
+// (běh na pozadí + tlačítko „Načíst“, konec tichých hodin, dva běhy za sebou) by stejnou připomínku či souhrn poslalo
+// dvakrát. Chyba úlohy jen do konzole (failure = text před ní), fronta běží dál
+const serialQueues = new Map();
+function runSerial(name, task, failure) {
+  const run = (serialQueues.get(name) || Promise.resolve()).then(() => task()).catch((error) => console.error(failure, error));
+  serialQueues.set(name, run);
+  return run;
+}
+
+// AllyZap Extra – měsíční souhrn: první běh v novém měsíci spočítá minulý měsíc (AlzaYear – Moje nákupy, deník,
+// poukazy) a pošle jednu notifikaci; karta v popupu zůstane do zavření (extraState.monthCard). Bez objednávek i bez
+// úspory nic – měsíc se jen označí jako vyřízený. V tichých hodinách až příští běh. Měsíc je vyřízený (monthShown) až
+// po doručení notifikace – nedoručenou zkusí další běh, nejvýš notifyMaxAttempts× (extraState.monthTries)
+function sendMonthlySummary() {
+  return runSerial("month", () => sendMonthlySummaryNow(), "Měsíční souhrn se nepodařilo odeslat:");
+}
+
+async function sendMonthlySummaryNow(now = Date.now()) {
+  const settings = await AlzaCore.getSettings();
+  if (!AlzaExtra.isOn(settings) || !settings.monthlySummary || AlzaCore.isQuietTime(settings)) return;
+  const stateKey = AlzaCore.storageKeys.extraState;
+  const { [stateKey]: state = {} } = await chrome.storage.local.get(stateKey);
+  const current = AlzaExtra.monthKey(now);
+  if (state.monthShown === current) return;
+  const date = new Date(now);
+  const range = AlzaYear.monthRange(date.getFullYear(), date.getMonth() - 1);
+  const previous = AlzaExtra.monthKey(range.from);
+  const domain = AlzaCore.getPrimaryDomain(settings);
+  // Bez údajů za celý rok (facts) – souhrn potřebuje jen úsporu, objednávky a ohlášené změny měsíce
+  const stats = settings.ownedItems ? await AlzaYear.load({ ...range, domain }, { facts: false }) : null;
+  const worth = stats && (stats.orders > 0 || stats.saved.total > 0);
+  const assign = (values) => AlzaStore.run({ type: "assign", key: stateKey, values });
+  const done = { monthShown: current, ...(worth && { monthCard: previous }), ...(state.monthTries && { monthTries: null }) };
+  if (!worth) {
+    await assign(done);
+    return;
+  }
+  const lang = AlzaCore.getDisplayLanguage(settings, AlzaCore.domains[domain].lang);
+  const locale = { cz: "cs-CZ", sk: "sk-SK", hu: "hu-HU" }[lang] || "en-GB";
+  const month = new Date(range.from).toLocaleDateString(locale, { month: "long" });
+  const name = month.charAt(0).toUpperCase() + month.slice(1);
+  // formatPrice zaokrouhlí sám (Kč a Ft na celé, eura na centy)
+  const title = stats.saved.total > 0 ? AlzaCore.translate(lang, "notifyMonthTitle", name, AlzaCore.formatPrice(stats.saved.total, domain)) : AlzaCore.translate(lang, "notifyMonthTitleNone", name);
+  try {
+    await createNotification({ title, message: AlzaCore.translate(lang, "notifyMonthText", stats.orders, stats.notes) }, YEAR_PAGE_TARGET);
+  } catch (error) {
+    const tries = (state.monthTries?.month === current ? Number(state.monthTries.count) || 0 : 0) + 1;
+    // Po posledním pokusu je měsíc vyřízený i bez notifikace – karta v popupu souhrn ukáže
+    await assign(tries >= config.notifyMaxAttempts ? done : { monthTries: { month: current, count: tries } });
+    throw error;
+  }
+  await assign(done);
 }
 
 async function sendWarrantyReminders() {
@@ -536,12 +688,8 @@ async function sendWarrantyReminders() {
 
 // Připomínka poukazu z peněženky (volba remindVouchers): týden před koncem platnosti a poslední den. Kliknutí otevře
 // košík – tam ho nabídne content/basket-vouchers.js k vložení. Tiché hodiny jako u záruky; po sobě kvůli souběhu
-let voucherRemindersQueue = Promise.resolve();
 function processVoucherReminders() {
-  voucherRemindersQueue = voucherRemindersQueue
-    .then(() => sendVoucherReminders())
-    .catch((error) => console.error("Připomínky poukazů se nepodařilo odeslat:", error));
-  return voucherRemindersQueue;
+  return runSerial("vouchers", sendVoucherReminders, "Připomínky poukazů se nepodařilo odeslat:");
 }
 
 async function sendVoucherReminders() {
@@ -570,9 +718,9 @@ async function sendVoucherReminders() {
 
 // === Běh kontroly ===
 
-// Firefox uspí stránku na pozadí po 30 s bez volání API doplňku (fetch, storage ani setTimeout se nepočítají – viz
-// firefox/product-pages.js); Chrome ukončí service worker podobně. Dlouhá práce mimo stahování stránek produktů
-// (obsah seznamů, objednávky, Moje nákupy) proto každých 10 s zavolá neškodné API
+// Firefox uspí stránku na pozadí po 30 s bez volání API doplňku (zápisy do storage.local, fetch ani setTimeout se
+// nepočítají – ověřeno pokusem); Chrome ukončí service worker podobně. Dlouhá práce (běh kontroly, stahování stránek
+// produktů a akcí – withProductPages, Moje nákupy) proto každých 10 s zavolá neškodné API
 let awakeUsers = 0;
 let awakeTimer = null;
 async function stayAwake(task) {
@@ -711,6 +859,7 @@ async function runWatchBody({ force, trigger }) {
           ...(product.purchase && purchaseUpdates[key] && { purchase: { ...product.purchase, notifiedPrice: purchaseUpdates[key].notifiedPrice } }),
         });
         await saveJournal(changes);
+        recordChangeJournal(product, outcome.changes);
       }
       // Řádek logu u zboží hlídaného jen kvůli nákupu – diagnostika jeho název neposílá
       const purchaseFlag = product.purchaseOnly ? { purchaseOnly: true } : {};
@@ -757,7 +906,7 @@ async function runWatchBody({ force, trigger }) {
     // Zámek se uvolní vždy – jinak by popup ukazoval "Probíhá kontrola" a další běhy by se
     // nespustily až do restartu workeru
     try {
-      await finishRun({ state, log, checked, changes, problems, targetUpdates, force, productPagesAcquired, alerts });
+      await finishRun({ log, checked, changes, problems, targetUpdates, force, productPagesAcquired, alerts });
     } catch (error) {
       console.error("Chyba při dokončení kontroly:", error);
       await withStateLock(async () => saveState({ ...(await getState()), running: false, lastRunEnd: Date.now() })).catch(() => {});
@@ -769,8 +918,10 @@ async function runWatchBody({ force, trigger }) {
     await processCashbackReminders();
     // Moje nákupy: nové objednávky z archivu, pár detailů a připomínky konce záruky – také po běhu bez produktů
     if (navigator.onLine) await syncOwned(false).catch((error) => console.error("Koupené zboží se nepodařilo načíst:", error));
-    await processWarrantyReminders().catch((error) => console.error("Připomínky konce záruky se nepodařilo odeslat:", error));
+    // Fronty připomínek a souhrnu chyby zachytí samy (runSerial)
+    await processWarrantyReminders();
     await processVoucherReminders();
+    await sendMonthlySummary();
     if (manualRunRequested) {
       manualRunRequested = false;
       runWatch({ force: true, trigger: "manual" });
@@ -778,7 +929,7 @@ async function runWatchBody({ force, trigger }) {
   }
 }
 
-async function finishRun({ state, log, checked, changes, problems, targetUpdates, force, productPagesAcquired, alerts = [] }) {
+async function finishRun({ log, checked, changes, problems, targetUpdates, force, productPagesAcquired, alerts = [] }) {
   if (productPagesAcquired) await releaseProductPages();
   await saveTargetStates(targetUpdates);
   await savePurchaseStates(purchaseUpdates);
@@ -790,15 +941,16 @@ async function finishRun({ state, log, checked, changes, problems, targetUpdates
   const notifiable = filterNotifications(changes, settings);
   // Přehled v popupu i číslo na ikoně i se zdražením (to se ale neoznamuje notifikací)
   const shown = filterNotifications(changes, settings, { withRises: true });
-  let pending = [];
   let notifyProblemsNow = false;
   const loudProblems = problems.filter((problem) => !problem.silent);
 
   // Stav uložit před notifikacemi – selhání notifikace ani stahování obrázků ho nesmí zablokovat. Číst ho znovu až
-  // ve frontě: během běhu ho mohl změnit popup (viděno) nebo smazání dat v nastavení – stav ze začátku běhu by je přepsal
+  // ve frontě: během běhu ho mohl změnit popup (viděno) nebo smazání dat v nastavení – stav ze začátku běhu by je přepsal.
+  // Nové notifikace jdou do odložených i mimo tiché hodiny a odeberou se až po doručení (deliverPending) – ukončí-li
+  // prohlížeč službu uprostřed odesílání, doručí je po startu resumeDeferred (deník běhu je tímto zpracovaný)
   const saved = await withStateLock(async () => {
     const current = await getState();
-    pending = mergeNotifications([...(current.pendingNotifications || []), ...notifiable]);
+    const pending = mergeNotifications([...(current.pendingNotifications || []), ...notifiable]);
     notifyProblemsNow = !quiet && loudProblems.length > 0 && (force || end - (current.lastProblemNotifiedAt || 0) >= config.problemNotifyIntervalMs);
     const unseen = current.unseen || [];
     const recent = addRecentChanges(current.recent, shown, unseen, end);
@@ -815,13 +967,10 @@ async function finishRun({ state, log, checked, changes, problems, targetUpdates
       // domény) nekontrolují – stampAlerts. Víc důvodů (dvě odhlášené domény) = první + alert.others.
       // Offline se nic nezkontrolovalo – upozornění zůstane
       alert: log.offline ? current.alert || null : stampAlerts(alerts, current.alert, end),
-      pendingNotifications: quiet ? pending.slice(-config.maxPendingNotifications) : [],
+      pendingNotifications: pending.slice(-config.maxPendingNotifications),
       lastProblemNotifiedAt: notifyProblemsNow ? end : current.lastProblemNotifiedAt,
       recent,
-      // Číslo na ikoně i v tichých hodinách – jen produkty, které přehled změn v popupu opravdu ukáže (drží posledních N)
-      unseen: [...new Set([...unseen, ...shown.map(({ url, domain }) => AlzaCore.getProductKey(domain, url))])].filter((key) =>
-        recent.some((item) => item.key === key)
-      ),
+      unseen: mergeUnseen(unseen, shown, recent),
     };
     delete next.journal; // Deník běhu je tímto zpracovaný
     await saveState(next);
@@ -834,13 +983,10 @@ async function finishRun({ state, log, checked, changes, problems, targetUpdates
   // Odložené notifikace odeslat hned po konci tichých hodin, ne až s další kontrolou (denní může být až zítra)
   if (quiet && saved.pendingNotifications.length > 0) await scheduleQuietEnd(settings, end);
 
-  // Každý krok zvlášť – chyba přepočtu čistky nesmí zastavit notifikace ani naopak
-  await updateCleanup().catch((error) => console.error("Návrh čistky se nepodařilo přepočítat:", error)); // Nastaví i číslo na ikoně
-  if (!quiet) {
-    await notifyChanges(pending)
-      .then(requeueNotifications)
-      .catch((error) => console.error("Chyba při odesílání notifikací:", error));
-  }
+  // Každý krok zvlášť – chyba přepočtu čistky nesmí zastavit notifikace ani naopak. Návrh čistky (čte celé storage)
+  // nejvýš jednou za cleanupRecountMs a jen po běhu, který něco zkontroloval; číslo na ikoně vždy
+  await updateCleanup({ ifDue: true, badgeOnly: log.offline || checked === 0 }).catch((error) => console.error("Návrh čistky se nepodařilo přepočítat:", error));
+  if (!quiet) await deliverPending();
   if (notifyProblemsNow) await notifyProblems(loudProblems).catch((error) => console.error("Chyba při odesílání notifikace o problému:", error));
 }
 
@@ -881,12 +1027,8 @@ async function resumeDeferred(recovered) {
 // před koncem registrace; kliknutí otevře podmínky akce. V tichých hodinách se upozornění odloží do jejich konce
 // (alarm alzaQuietEnd → flushPendingNotifications)
 // Po sobě – po běhu kontroly i po konci tichých hodin; souběžné zpracování by stejnou připomínku poslalo dvakrát
-let cashbackRemindersQueue = Promise.resolve();
 function processCashbackReminders() {
-  cashbackRemindersQueue = cashbackRemindersQueue
-    .then(() => updateCashbackReminders())
-    .catch((error) => console.error("Připomínky cashbacku se nepodařilo zpracovat:", error));
-  return cashbackRemindersQueue;
+  return runSerial("cashback", updateCashbackReminders, "Připomínky cashbacku se nepodařilo zpracovat:");
 }
 
 async function updateCashbackReminders() {
@@ -1093,21 +1235,15 @@ async function flushPendingNotifications({ afterReset = true, reminders = true }
     if (state.pendingNotifications?.length || state.quietEndAt) await scheduleQuietEnd(settings);
     return;
   }
-  const pending = await withStateLock(async () => {
-    const state = await getState();
-    // Běžící kontrola odešle odložené notifikace sama (finishRun). Značka čekání na konec tichých hodin (quietEndAt)
-    // je vyřízená, jakmile jdou na řadu i připomínky
-    const waiting = !state.running && state.pendingNotifications?.length ? state.pendingNotifications : [];
-    const settled = reminders && state.quietEndAt;
-    if (waiting.length === 0 && !settled) return [];
-    const { quietEndAt, ...rest } = state;
-    await saveState({ ...rest, ...(!settled && quietEndAt && { quietEndAt }), ...(waiting.length > 0 && { pendingNotifications: [] }) });
-    return waiting;
-  });
-  // Každé zvlášť – chyba notifikace nesmí zastavit připomínky
-  await notifyChanges(pending)
-    .then(requeueNotifications)
-    .catch((error) => console.error("Odložené notifikace se nepodařilo odeslat:", error));
+  // Značka čekání na konec tichých hodin (quietEndAt) je vyřízená, jakmile jdou na řadu i připomínky
+  if (reminders) {
+    await withStateLock(async () => {
+      const { quietEndAt, ...rest } = await getState();
+      if (quietEndAt) await saveState(rest);
+    });
+  }
+  // Každé zvlášť – chyba notifikace nesmí zastavit připomínky (deliverPending chybu zachytí sám)
+  await deliverPending();
   if (reminders && !running) {
     await processCashbackReminders();
     await processWarrantyReminders();
@@ -1124,8 +1260,14 @@ async function recoverJournal(state, journal) {
   return {
     pendingNotifications: mergeNotifications([...(state.pendingNotifications || []), ...filterNotifications(journal, settings)]).slice(-config.maxPendingNotifications),
     recent,
-    unseen: [...new Set([...unseen, ...shown.map(({ url, domain }) => AlzaCore.getProductKey(domain, url))])].filter((key) => recent.some((item) => item.key === key)),
+    unseen: mergeUnseen(unseen, shown, recent),
   };
+}
+
+// Číslo na ikoně: dosavadní neviděné + produkty právě ukázaných změn (shown) – i v tichých hodinách, ale jen ty, které
+// přehled změn v popupu opravdu ukáže (recent drží posledních recentChangesMax)
+function mergeUnseen(unseen, shown, recent) {
+  return [...new Set([...unseen, ...shown.map(({ url, domain }) => AlzaCore.getProductKey(domain, url))])].filter((key) => recent.some((item) => item.key === key));
 }
 
 // Deník přerušeného běhu nese i to, co běh ukládá až na konci (finishRun): stav cílové ceny (targetState) a nejnižší
@@ -1213,12 +1355,16 @@ function checkPurchase(product, priceMap, history) {
   if (!drop) return null;
   const { lastBoughtAt, boughtAt } = product.purchase;
   purchaseUpdates[AlzaCore.getProductKey(product.domain, product.url)] = { notifiedPrice: drop.lowest, ...(lastBoughtAt ? { lastBoughtAt } : { boughtAt }) };
-  const format = (price) => AlzaCore.formatPrice(price, product.domain);
   const lang = product.textLang || product.lang;
   // Datum končí tečkou („30. 11.“) a věta také – bez ní by v textu byly dvě
   const until = AlzaCore.formatTextDate(drop.returnUntil ?? product.purchase.returnUntil, lang).replace(/\.$/, "");
   const paid = drop.reference ?? product.purchase.price;
-  return { kind: "purchase", text: AlzaCore.translate(lang, "notifyPurchaseDrop", format(paid), format(drop.lowest), until) };
+  return {
+    kind: "purchase",
+    from: paid,
+    to: drop.lowest,
+    ...vatTexts(product, (rate) => AlzaCore.translate(lang, "notifyPurchaseDrop", AlzaCore.formatPrice(paid, product.domain, rate), AlzaCore.formatPrice(drop.lowest, product.domain, rate), until)),
+  };
 }
 
 async function savePurchaseStates(updates) {
@@ -1259,8 +1405,15 @@ function checkTarget(product, priceMap, targets, targetUpdates) {
   if (!reached) return null;
 
   // U cíle za kus i cena za kus ("2,50 Kč/ks (900 Kč)")
-  const format = (price) => AlzaCore.formatTargetValue(price, target, product.domain, product.textLang);
-  return { kind: "target", text: AlzaCore.translate(product.textLang, "notifyTargetReached", format(target.price), AlzaCore.withLaterRefundNote(product.textLang, format(lowest), priceMap)) };
+  return {
+    kind: "target",
+    from: target.price,
+    to: lowest,
+    ...vatTexts(product, (rate) => {
+      const format = (price) => AlzaCore.formatTargetValue(price, target, product.domain, product.textLang, rate);
+      return AlzaCore.translate(product.textLang, "notifyTargetReached", format(target.price), AlzaCore.withLaterRefundNote(product.textLang, format(lowest), priceMap));
+    }),
+  };
 }
 
 async function checkProduct(product, force, targets, targetUpdates) {
@@ -1269,8 +1422,13 @@ async function checkProduct(product, force, targets, targetUpdates) {
   const historyKey = AlzaCore.getHistoryKey(domain, url);
   const priceKey = AlzaCore.getPriceKey(domain, url);
 
-  const stored = await chrome.storage.local.get(historyKey);
+  const vatKey = AlzaCore.storageKeys.vatCheck;
+  const stored = await chrome.storage.local.get([historyKey, vatKey, priceKey]);
   const before = AlzaCore.normalizeHistory(stored[historyKey], lang);
+  // Texty změn a upozornění v režimu domény – bez DPH, ukazuje-li je tak Alza (volba v účtu); sazba produktu ze záznamu
+  product.netRate = AlzaCore.getNetDisplayRate(stored[vatKey], domain, stored[priceKey]);
+  // Texty změn jsou i ve druhém režimu (vatTexts) – sazba produktu ze záznamu, po načtení stránky z ní
+  product.vatRate = AlzaCore.getTextVatRate(domain, stored[priceKey]);
   const last = before[before.length - 1];
 
   if (!force && last && Date.now() - last.s < config.minCheckAgeMs) {
@@ -1290,11 +1448,21 @@ async function checkProduct(product, force, targets, targetUpdates) {
   // Zboží bez DPH (knihy – bez vedlejší ceny „bez DPH“): ověření z historie produktu nebo z jiné stránky. Takový
   // výsledek je jen odvozený – nezapisovat ho jako nové ověření DPH, jinak by se obnovovalo bez důkazu ze stránky
   const vatFromPage = !(result.saveProblem === "notifyProblemVatUnknown" && result.vatSignMissing);
+  product.vatRate = AlzaCore.getRecordVatRate(result) ?? product.vatRate;
   result.saveProblem = await AlzaCore.resolveSaveProblem(result.saveProblem, result.vatSignMissing, result.prices, domain, url);
 
   // Ověření DPH pro stránky bez jeho znaku (homepage – browsing.js). getSaveProblem ověřuje DPH jen u produktu s cenou
   const vatChecked = result.saveProblem === "notifyProblemWithoutVat" ? false : !result.saveProblem && AlzaCore.getPriceEntries(result.prices || {}).length > 0 ? true : null;
   if (vatChecked !== null && vatFromPage) await AlzaCore.recordVatCheck(domain, vatChecked).catch((error) => console.error("Ověření DPH se nepodařilo uložit:", error));
+
+  // Ceny bez DPH (volba v účtu Alzy): ceny s DPH převodem (AlzaCore.convertPageToGross – hlavní cena s DPH ze stránky,
+  // ostatní sazbou produktu; o krok jiná než uložená = uložená). Nejde-li to, jen tento produkt se přeskočí
+  if (result.saveProblem === "notifyProblemWithoutVat" && AlzaCore.grossPriceApi[domain]) {
+    const gross = AlzaCore.convertPageToGross(result, last?.p, domain);
+    if (!gross) return { problem: AlzaCore.translate(textLang, "grossPriceFailed") };
+    Object.assign(result, gross, { saveProblem: null });
+    product.netRate = AlzaCore.getNetDisplayRate({ [domain]: { withVat: false } }, domain, result);
+  } else if (vatChecked === true) product.netRate = null;
 
   // Ceny se smí zapsat jen za přihlášeného uživatele a s DPH. Obojí je nastavení účtu, takže by selhaly i další
   // produkty – běh se přeruší. Neověřené DPH jednoho produktu (zboží bez DPH bez historie) ostatní nezastaví
@@ -1347,24 +1515,35 @@ async function checkProduct(product, force, targets, targetUpdates) {
 }
 
 // Výstrahy k podezřelým cenám (AlzaCore.getSuspiciousPrices) jako změny { kind: "suspicious", text }
-function describeSuspicious(entries, priceMap, { domain, lang, textLang }) {
+function describeSuspicious(entries, priceMap, product) {
+  const { domain, lang, textLang } = product;
   return AlzaCore.getSuspiciousPrices(entries, priceMap).map((item) => ({
     kind: "suspicious",
-    text: AlzaCore.formatSuspiciousPrice(textLang || lang, item, domain),
+    ...vatTexts(product, (rate) => AlzaCore.formatSuspiciousPrice(textLang || lang, item, domain, rate)),
   }));
+}
+
+// Text změny v obou režimech zobrazení (ceny s DPH / bez DPH – volba v účtu Alzy): text = v režimu při kontrole
+// (log běhu), textGross / textNet pro přehled změn v popupu a notifikace – ty vyberou podle režimu v okamžiku
+// zobrazení (AlzaCore.getVatLines), takže přepnutí volby se projeví i u změn zjištěných dřív
+function vatTexts(product, build) {
+  const textGross = build(null);
+  const textNet = product.vatRate ? build(product.vatRate) : textGross;
+  return { text: product.netRate ? textNet : textGross, textGross, textNet };
 }
 
 // Pokles / zdražení kterékoli ceny, nový typ ceny (akce, kód, cashback…) a změna dostupnosti oproti poslední
 // kontrole jako [{ kind: drop|rise|new|availability, text, percent?, to? }]. Zdražení se neoznamuje –
 // jen přehled změn v popupu a log
 // Texty v jazyce textLang (volba v nastavení), jinak v jazyce domény
-function describeChanges(last, snapshot, availability, { domain, lang: domainLang, textLang, discountCode = null }) {
+function describeChanges(last, snapshot, availability, product) {
   if (!last) return [];
-  const lang = textLang || domainLang;
+  const { domain, discountCode = null } = product;
+  const lang = product.textLang || product.lang;
+  const texts = (build) => vatTexts(product, build);
 
   const changes = [];
   const hadPrices = Object.keys(last.p).length > 0;
-  const format = (price) => AlzaCore.formatPrice(price, domain);
 
   Object.entries(snapshot).forEach(([type, price]) => {
     const previous = last.p[type];
@@ -1372,14 +1551,16 @@ function describeChanges(last, snapshot, availability, { domain, lang: domainLan
 
     if (previous !== undefined && price < previous) {
       const percent = ((previous - price) / previous) * 100;
-      const text = AlzaCore.formatPriceDrop(lang, label, previous, price, domain);
-      changes.push({ kind: "drop", percent: Math.round(percent), text });
+      changes.push({ kind: "drop", percent: Math.round(percent), from: previous, to: price, ...texts((rate) => AlzaCore.formatPriceDrop(lang, label, previous, price, domain, rate)) });
     } else if (previous !== undefined && price > previous) {
-      changes.push({ kind: "rise", text: AlzaCore.formatPriceRise(lang, label, previous, price, domain) });
+      changes.push({ kind: "rise", ...texts((rate) => AlzaCore.formatPriceRise(lang, label, previous, price, domain, rate)) });
     } else if (previous === undefined && (type !== "original" || !hadPrices)) {
       // Nový slevový kód i se samotným kódem (trezor kódů v popupu) – „Nový slevový kód OPPOX10256GB: 26 490 Kč“
-      const text = type === "discount" && discountCode ? AlzaCore.translate(lang, "notifyNewCode", discountCode, format(price)) : AlzaCore.translate(lang, "notifyNewPrice", label, format(price));
-      changes.push({ kind: "new", text });
+      const build = (rate) => {
+        const value = AlzaCore.formatPrice(price, domain, rate);
+        return type === "discount" && discountCode ? AlzaCore.translate(lang, "notifyNewCode", discountCode, value) : AlzaCore.translate(lang, "notifyNewPrice", label, value);
+      };
+      changes.push({ kind: "new", ...texts(build) });
     }
   });
 
@@ -1412,23 +1593,31 @@ function filterNotifications(changes, settings, { withRises = false } = {}) {
     return true;
   };
 
-  const withSuspicious = (all, shown) =>
-    shown.length > 0 ? [...shown, ...all.filter((change) => change.kind === "suspicious")].map((change) => change.text) : [];
+  // Řádky v režimu při kontrole (lines) a v obou režimech zobrazení (linesGross / linesNet – vatTexts)
+  const withSuspicious = (all, shown, field) =>
+    shown.length > 0 ? [...shown, ...all.filter((change) => change.kind === "suspicious")].map((change) => change[field] ?? change.text) : [];
 
   return changes
-    .map(({ name, url, image, price, listUrl, listName, domain, lang, textLang, changes, purchaseOnly }) => ({
-      name,
-      url,
-      image,
-      price,
-      listName,
-      listUrl,
-      domain,
-      lang: textLang || lang,
-      lines: withSuspicious(changes, changes.filter((change) => change.kind !== "suspicious" && wanted(change))),
-      // Zboží hlídané jen kvůli nákupu – diagnostika ho skryje i po vypadnutí běhu z logu
-      ...(purchaseOnly && { purchaseOnly: true }),
-    }))
+    .map(({ name, url, image, price, listUrl, listName, domain, lang, textLang, changes, purchaseOnly, netRate, vatRate }) => {
+      const shown = changes.filter((change) => change.kind !== "suspicious" && wanted(change));
+      return {
+        name,
+        url,
+        image,
+        price,
+        listName,
+        listUrl,
+        domain,
+        netRate: netRate ?? null, // Cena v přehledu změn v režimu při kontrole (addRecentChanges)
+        vatRate: vatRate ?? null, // … a bez DPH (priceNet)
+        lang: textLang || lang,
+        lines: withSuspicious(changes, shown, "text"),
+        linesGross: withSuspicious(changes, shown, "textGross"),
+        linesNet: withSuspicious(changes, shown, "textNet"),
+        // Zboží hlídané jen kvůli nákupu – diagnostika ho skryje i po vypadnutí běhu z logu
+        ...(purchaseOnly && { purchaseOnly: true }),
+      };
+    })
     .filter((change) => change.lines.length > 0);
 }
 
@@ -1440,17 +1629,28 @@ function addRecentChanges(recent = [], notifiable, unseen, at) {
     const key = AlzaCore.getProductKey(change.domain, change.url);
     const index = result.findIndex((item) => item.key === key);
     const previous = index >= 0 ? result.splice(index, 1)[0] : null;
-    const lines = previous && unseen.includes(key) ? [...new Set([...previous.lines, ...change.lines])] : change.lines;
+    // Neviděná předchozí změna se přidá – v každé verzi řádků (záznam starší verze má jen lines)
+    const merge = (field) => {
+      const lines = change[field] || change.lines;
+      return previous && unseen.includes(key) ? [...new Set([...(previous[field] || previous.lines), ...lines])] : lines;
+    };
+    const price = (rate) => (change.price === null || change.price === undefined ? null : AlzaCore.formatPrice(change.price, change.domain, rate));
     result.unshift({
       key,
       at,
+      domain: change.domain,
       name: change.name,
       url: change.url,
       image: change.image || previous?.image || null,
-      price: change.price === null || change.price === undefined ? null : AlzaCore.formatPrice(change.price, change.domain),
+      // Popup ukáže verzi podle režimu zobrazení v okamžiku otevření (AlzaCore.getVatPrice / getVatLines)
+      price: price(change.netRate),
+      priceGross: price(null),
+      priceNet: price(change.vatRate || AlzaCore.getTextVatRate(change.domain)),
       listName: change.listName || null,
       listUrl: change.listName ? change.listUrl : null,
-      lines,
+      lines: merge("lines"),
+      linesGross: merge("linesGross"),
+      linesNet: merge("linesNet"),
       ...((change.purchaseOnly || (previous?.purchaseOnly && unseen.includes(key))) && { purchaseOnly: true }),
     });
   });
@@ -1495,7 +1695,7 @@ async function seedRecentFromLog() {
 // === Číslo na ikoně ===
 // Počet produktů se změnou od posledního otevření popupu, barva podle kaskády (AlzaCore.getBadgeTone): zelená =
 // aspoň jedno zlevnění, červená = aspoň jedno zdražení, šedá = jen ukončení / nedostupnost. Když žádné nejsou,
-// modré = produkty navržené ke smazání (nehlídané a dlouho nekontrolované), dokud je uživatel neodloží.
+// modré = produkty navržené ke smazání (nehlídané a dlouho nekontrolované), dokud je uživatel neskryje.
 // Přednost má oranžový „!“: kontrola se přerušila (nepřihlášen, ceny bez DPH, Alza blokuje) – ceny se nesbírají
 const BADGE_COLORS = { down: "#2e7d32", up: "#c62828", off: "#757575", alert: "#ef6c00" };
 
@@ -1509,7 +1709,7 @@ async function updateBadge({ unseen, recent, alert } = {}) {
     return;
   }
   const { [CLEANUP_KEY]: cleanup = {} } = await chrome.storage.local.get(CLEANUP_KEY);
-  const suggest = cleanup.count > 0 && !(cleanup.snoozedUntil > Date.now());
+  const suggest = AlzaCore.isCleanupShown(cleanup);
 
   if (unseen.length > 0 || !suggest) {
     await chrome.action.setBadgeBackgroundColor({ color: BADGE_COLORS[AlzaCore.getBadgeTone(recent, unseen)] });
@@ -1524,15 +1724,29 @@ async function updateBadge({ unseen, recent, alert } = {}) {
   await chrome.action.setTitle({ title: AlzaCore.translate(lang, "badgeCleanup", name, cleanup.count) });
 }
 
-// Spočítá produkty navržené ke smazání (čte celé storage – jen po běhu kontroly a na vyžádání)
-async function updateCleanup() {
+// Spočítá produkty navržené ke smazání (čte celé storage – na vyžádání, po startu služby a po běhu kontroly) a nastaví
+// číslo na ikoně. ifDue = jen když od posledního počítání (checkedAt) uplynulo cleanupRecountMs; badgeOnly = nic
+// nepočítat (běh bez připojení nebo bez jediné kontroly – data se nezměnila). Jinak jen číslo na ikoně
+async function updateCleanup({ ifDue = false, badgeOnly = false } = {}) {
+  if (badgeOnly || ifDue) {
+    const { [CLEANUP_KEY]: cleanup } = await chrome.storage.local.get(CLEANUP_KEY);
+    if (badgeOnly || Date.now() - (cleanup?.checkedAt || 0) < config.cleanupRecountMs) {
+      await withStateLock(async () => updateBadge(await getState()));
+      return;
+    }
+  }
   const count = AlzaCore.findStaleProducts(await chrome.storage.local.get(null)).length;
   // Odložení návrhu (popup) zapisuje stejný klíč – přes frontu, ať se nepřepíše
   await withStateLock(async () => {
     const { [CLEANUP_KEY]: previous = {} } = await chrome.storage.local.get(CLEANUP_KEY);
     const now = Date.now();
+    // hiddenCount = kolik jich bylo při „Skrýt“; po smazání klesne s počtem, ať se ukáže každý nově navržený.
+    // Starší odložení na měsíc (snoozedUntil) se převede na skrytí
+    const { snoozedUntil, hiddenCount: hidden, ...rest } = previous;
+    let hiddenCount = hidden ?? (snoozedUntil > now ? previous.count : undefined);
+    if (hiddenCount !== undefined) hiddenCount = Math.min(hiddenCount, count);
     // at = kdy se počet změnil, checkedAt = kdy se naposledy počítal (start workeru)
-    await chrome.storage.local.set({ [CLEANUP_KEY]: { ...previous, count, at: previous.count === count ? previous.at : now, checkedAt: now } });
+    await chrome.storage.local.set({ [CLEANUP_KEY]: { ...rest, count, at: previous.count === count ? previous.at : now, checkedAt: now, ...(hiddenCount ? { hiddenCount } : {}) } });
     // Číslo na ikoně ve frontě – jinak by souběžné „viděno“ z popupu mohlo přepsat starým číslem
     await updateBadge(await getState());
   });
@@ -1561,28 +1775,38 @@ function mergeNotifications(notifications) {
     const key = AlzaCore.isKnownDomain(notification.domain) ? AlzaCore.getProductKey(notification.domain, notification.url) : notification.url;
     const existing = byProduct.get(key);
     if (existing) {
-      existing.lines = [...new Set([...existing.lines, ...notification.lines])];
+      ["lines", "linesGross", "linesNet"].forEach((field) => {
+        if (existing[field] || notification[field]) existing[field] = [...new Set([...(existing[field] || existing.lines), ...(notification[field] || notification.lines)])];
+      });
       const attempts = Math.min(existing.attempts || 0, notification.attempts || 0);
       if (attempts > 0) existing.attempts = attempts;
       else delete existing.attempts;
     } else {
-      byProduct.set(key, { ...notification, lines: [...notification.lines] });
+      byProduct.set(key, {
+        ...notification,
+        lines: [...notification.lines],
+        ...(notification.linesGross && { linesGross: [...notification.linesGross] }),
+        ...(notification.linesNet && { linesNet: [...notification.linesNet] }),
+      });
     }
   });
   return [...byProduct.values()];
 }
 
-// Vrací změny, které se nepodařilo doručit – volající je vrátí do fronty (requeueNotifications)
+// Vrací změny, které se nepodařilo doručit – volající je vrátí do fronty (settleNotifications)
 async function notifyChanges(changes) {
   if (changes.length === 0) return [];
 
   // Windows ukáže v notifikaci jen pár řádků – po jednom produktu se čte nejlépe
   if (changes.length <= config.maxIndividualNotifications) {
+    // Ceny v režimu zobrazení domény teď (i odložená notifikace z tichých hodin po přepnutí volby bez DPH)
+    const vatKey = AlzaCore.storageKeys.vatCheck;
+    const { [vatKey]: vatChecks } = await chrome.storage.local.get(vatKey);
     const failed = [];
     for (const change of changes) {
       try {
         const iconUrl = await loadProductIcon(change.image);
-        await createNotification({ title: change.name, message: change.lines.join("\n"), ...(iconUrl && { iconUrl }) }, change.url);
+        await createNotification({ title: change.name, message: AlzaCore.getVatLines(change, vatChecks).join("\n"), ...(iconUrl && { iconUrl }) }, change.url);
       } catch (error) {
         console.error("Notifikaci se nepodařilo vytvořit:", error); // Ostatní produkty i tak
         failed.push(change);
@@ -1607,18 +1831,36 @@ async function notifyChanges(changes) {
   return [];
 }
 
-// Nedoručené notifikace zpět do fronty (v popupu „Nedoručené notifikace“ – poznají se podle attempts) a další pokus
-// za config.notifyRetryMs (alarm alzaNotifyRetry; jinak by přišel až s další kontrolou), nejvýš
-// config.notifyMaxAttempts× (trvale zakázané notifikace nesmí frontu držet věčně)
-async function requeueNotifications(failed) {
+// Odložené notifikace ze stavu (pendingNotifications) doručit a teprve pak je ze stavu odebrat (settleNotifications):
+// ukončí-li prohlížeč službu uprostřed odesílání, zůstanou ve stavu a po startu je doručí resumeDeferred. Běžící
+// kontrola je odešle sama (finishRun). Po sobě (konec běhu, konec tichých hodin, další pokus o doručení) – souběžné
+// odeslání by stejnou notifikaci poslalo dvakrát. Chyba jen do konzole
+function deliverPending() {
+  return runSerial(
+    "notifications",
+    async () => {
+      const state = await getState();
+      const pending = !state.running && Array.isArray(state.pendingNotifications) ? state.pendingNotifications : [];
+      await notifyChanges(pending).then((failed) => settleNotifications(pending, failed));
+    },
+    "Odložené notifikace se nepodařilo odeslat:"
+  );
+}
+
+// Po pokusu o doručení: odeslané (attempted) ze stavu pryč, nedoručené (failed) zpět do fronty (v popupu „Nedoručené
+// notifikace“ – poznají se podle attempts) a další pokus za config.notifyRetryMs (alarm alzaNotifyRetry; jinak by
+// přišel až s další kontrolou), nejvýš config.notifyMaxAttempts× (trvale zakázané notifikace nesmí frontu držet
+// věčně). Odebere se jen záznam beze změny – k produktu mezitím přidaný řádek (nová změna) zůstane na příště
+async function settleNotifications(attempted, failed) {
+  if (attempted.length === 0) return;
   const retry = failed.map((change) => ({ ...change, attempts: (change.attempts || 0) + 1 })).filter((change) => change.attempts < config.notifyMaxAttempts);
-  if (retry.length === 0) return;
   await withStateLock(async () => {
     const state = await getState();
-    const pending = mergeNotifications([...retry, ...(state.pendingNotifications || [])]).slice(-config.maxPendingNotifications);
+    const rest = (state.pendingNotifications || []).filter((item) => !attempted.some((sent) => AlzaCore.isSameData(sent, item)));
+    const pending = mergeNotifications([...retry, ...rest]).slice(-config.maxPendingNotifications);
     await saveState({ ...state, pendingNotifications: pending });
   });
-  await chrome.alarms.create(NOTIFY_RETRY_ALARM_NAME, { when: Date.now() + config.notifyRetryMs });
+  if (retry.length > 0) await chrome.alarms.create(NOTIFY_RETRY_ALARM_NAME, { when: Date.now() + config.notifyRetryMs });
 }
 
 // Jeden řádek za druh problému – obvykle mají všechny produkty stejnou příčinu (odhlášení, DPH, změna webu)
@@ -1750,6 +1992,20 @@ async function createNotification(options, targetUrl) {
 }
 
 // === Pomocné ===
+
+// Deník nákupů (AllyZap Extra) – chyba zápisu nesmí ovlivnit kontrolu
+function recordJournal(event) {
+  return AlzaStore.run({ type: "recordJournal", event });
+}
+
+// Ohlášené zlevnění, cílová cena a zlevnění po nákupu do deníku – u zlevnění jen to největší (víc typů cen najednou)
+function recordChangeJournal(product, changes = []) {
+  const drops = changes.filter((change) => change.kind === "drop").sort((a, b) => (b.percent || 0) - (a.percent || 0)).slice(0, 1);
+  const others = changes.filter((change) => change.kind === "target" || change.kind === "purchase");
+  [...drops, ...others].forEach((change) => {
+    recordJournal({ type: "note", domain: product.domain, url: product.url, kind: change.kind, from: change.from ?? null, to: change.to ?? null }).catch(() => {});
+  });
+}
 
 async function getState() {
   const { [WATCH_STATE_KEY]: state = {} } = await chrome.storage.local.get(WATCH_STATE_KEY);

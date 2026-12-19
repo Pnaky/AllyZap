@@ -414,7 +414,7 @@ test(".gitignore zná .DS_Store", () => {
 
 test("maďarština: uvozovky se zavírají znakem ” (ne “) v textech stránky rozšíření a novinek", () => {
   Object.entries(OPTIONS.hu).forEach(([key, text]) => assert.ok(!text.includes("\u201C"), `OPTIONS_TEXTS.hu.${key}`));
-  assert.match(OPTIONS.hu.discountFilterTip, /„Kedvezmény legalább X %”, „Csak kuponnal” és „Mennyiségi kedvezménnyel”/);
+  assert.match(OPTIONS.hu.discountFilterTip, /„Kedvezmény legalább X %”, „Mennyiségi kedvezménnyel”, „Csak figyeltek” és „Ár típusa”/);
   Object.entries(NEWS).forEach(([version, texts]) => texts.hu.forEach((text, index) => assert.ok(!text.includes("\u201C"), `RELEASE_NEWS ${version} hu ${index}`)));
 });
 

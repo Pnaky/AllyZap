@@ -19,6 +19,9 @@ Object.assign(AlzaPriceTracker, {
     document.addEventListener("mouseover", (event) => {
       // Prvek karty React mezitím odstranil (mouseleave už nepřijde) – karta by zůstala viset
       if (this.state.priceCard && !this.state.priceCard.anchor.isConnected) this.hidePriceCard();
+      // Kartu (kód, termíny akce) staví jen skutečný pohyb myši – událost vyvolaná skriptem stránky by ji vložila
+      // do stránky a skript by si ji přečetl
+      if (!event.isTrusted) return;
       const anchor = event.target.closest?.(this.tooltipSelector);
       if (anchor && !anchor.closest(this.tooltipIgnore)) this.showPriceCard(anchor);
     });
@@ -159,7 +162,8 @@ Object.assign(AlzaPriceTracker, {
     const higher = [...new Map(siblings.sort((a, b) => a.value - b.value).map((entry) => [entry.value, entry])).values()].slice(0, 2);
     higher.forEach(({ type: otherType, value }) => {
       const percent = AlzaCore.formatPercent(((value - own) / value) * 100, this.getAlzaDomain());
-      addRow(this.translate("cardVs", this.translate(`type_${otherType}`), this.formatPrice(value)), `−${this.formatPrice(value - own)}`, `−${percent} %`);
+      // Ceny z textu našich prvků – už v režimu zobrazení (bez DPH), nepřevádět znovu
+      addRow(this.translate("cardVs", this.translate(`type_${otherType}`), this.formatPrice(value, false)), `−${this.formatPrice(value - own, false)}`, `−${percent} %`);
     });
 
     const dropTime = (date) => date.replace(/\s+\d{1,2}:\d{2}$/, "");
@@ -185,7 +189,9 @@ Object.assign(AlzaPriceTracker, {
     if (rows.childElementCount > 0) box.appendChild(rows);
     notes.forEach((line) => box.appendChild(this.createEl("div", "alza-price-tracker-price-card-note", line)));
     if (code) box.appendChild(this.createCodeRow(code));
-    if (price.dataset.cashbackTerms) box.appendChild(this.createCashbackTermsBlock(price.dataset.cashbackTerms, price.dataset.cashbackTitle || null));
+    // Stránka akce z paměti rozšíření (content.js createPriceDisplayElement), ne z atributu prvku na stránce
+    const cashback = this.state.cashbackLinks?.get(price);
+    if (cashback) box.appendChild(this.createCashbackTermsBlock(cashback.url, cashback.title));
     return box;
   },
 
@@ -289,7 +295,9 @@ Object.assign(AlzaPriceTracker, {
     } catch {
       tiers = [];
     }
-    box.appendChild(this.createQuantityTiersTable(tiers, Number(element.dataset.count) || 1));
+    // Stupně z uloženého záznamu (s DPH) – sazbou produktu řádku, ze kterého karta je
+    const rate = element.dataset.vatRate ? Number(element.dataset.vatRate) : null;
+    box.appendChild(this.withVatRate(rate, () => this.createQuantityTiersTable(tiers, Number(element.dataset.count) || 1)));
     if (element.dataset.saving) box.appendChild(this.createEl("div", "alza-price-tracker-tiers-saving", element.dataset.saving));
     return box;
   },
@@ -335,15 +343,23 @@ Object.assign(AlzaPriceTracker, {
       await navigator.clipboard.writeText(text);
       return true;
     } catch {
-      // Starší cesta (schránka bez oprávnění stránky) – dočasné pole mimo obrazovku
+      // Až nakonec starší cesta (schránka bez oprávnění stránky): dočasné pole mimo obrazovku. Fokus se pak vrátí
+      // tam, kde byl (tlačítko Kopírovat, pole poznámky), a pole zmizí i po chybě
+      const active = document.activeElement;
       const field = document.createElement("textarea");
-      field.value = text;
-      field.style.cssText = "position:fixed;left:-9999px;opacity:0";
-      document.body.appendChild(field);
-      field.select();
-      const copied = document.execCommand("copy");
-      field.remove();
-      return copied;
+      try {
+        field.value = text;
+        field.setAttribute("readonly", "");
+        field.style.cssText = "position:fixed;left:-9999px;opacity:0";
+        document.body.appendChild(field);
+        field.select();
+        return document.execCommand("copy");
+      } catch {
+        return false;
+      } finally {
+        field.remove();
+        if (active && active !== document.body && active.isConnected && typeof active.focus === "function") active.focus({ preventScroll: true });
+      }
     }
   },
 });

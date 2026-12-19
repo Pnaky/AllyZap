@@ -37,6 +37,13 @@ PATCHES = [
         '    <script src="welcome-texts.js"></script>\n',
         '    <script src="welcome-texts.js"></script>\n    <script src="../safari/welcome-safari.js"></script>\n',
     ),
+    # AllyZap Extra mají v Safari všichni bez podmínky (App Store 3.1.1 – funkce se nesmí odemykat jinak než nákupem
+    # v aplikaci); partnerské odkazy Alzy zůstávají samostatnou dobrovolnou volbou (docs/navrh-allyzap-extra.md)
+    (
+        "src/shared/extra.js",
+        "  forAll: false,\n",
+        "  forAll: true,\n",
+    ),
 ]
 
 

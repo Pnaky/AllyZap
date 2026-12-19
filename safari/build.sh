@@ -28,12 +28,9 @@ UPSTREAM="${UPSTREAM:-$(cd "$ROOT/.." && pwd)}"
 BUILD="${BUILD_DIR:-$ROOT/build}"
 SIGN_IDENTITY="${SIGN_IDENTITY:-}"
 BUNDLE_ID="${BUNDLE_ID:-cz.janpnakovic.allyzap}"
-EXT_ID="$BUNDLE_ID.Extension"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/Applications}"
 APP_NAME="AllyZap"
 EXT_NAME="AllyZap Extension"
-MIN_MACOS="13.0"
-JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 INSTALL=0
@@ -47,12 +44,15 @@ done
 
 step() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nChyba: %s\n' "$*" >&2; exit 1; }
+# shellcheck source=tools/common.sh
+. "$ROOT/tools/common.sh"
 
 command -v swiftc >/dev/null || die "chybí swiftc – nainstalujte Command Line Tools: xcode-select --install"
 SDK="$(xcrun --sdk macosx --show-sdk-path 2>/dev/null)" || die "nenašel jsem macOS SDK – nainstalujte Command Line Tools: xcode-select --install"
 [ -f "$UPSTREAM/manifest.json" ] || die "v $UPSTREAM není manifest.json původního rozšíření"
 ARCH="$(uname -m)"
-VERSION="$(/usr/bin/python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$UPSTREAM/manifest.json")"
+VERSION="$(manifest_version "$UPSTREAM/manifest.json")"
+MIN_MACOS="$(min_macos)" # stejný jako LSMinimumSystemVersion v Info.plist (tools/info_plist.py)
 BUILD_NUMBER="$(date +%Y%m%d.%H%M)" # CFBundleVersion – každé sestavení vyšší, Safari pak načte nové soubory
 
 # Bez SIGN_IDENTITY: jediný platný certifikát Apple Development v klíčence, jinak ad hoc. Jinak podepsanou verzi
@@ -110,15 +110,7 @@ mkdir -p "$OBJ"
 touch "$BUILD/$BUILD_MARK"
 /usr/bin/python3 -I "$ROOT/tools/prepare.py" "$UPSTREAM" "$ROOT" "$BUILD/web-extension"
 
-if [ -x "$JSC" ]; then
-  step "Kontrola syntaxe JavaScriptu"
-  count=0
-  while IFS= read -r -d '' file; do
-    "$JSC" -e 'checkSyntax(arguments[0])' -- "$file" >/dev/null || die "chyba syntaxe v ${file#"$BUILD/web-extension/"}"
-    count=$((count + 1))
-  done < <(find "$BUILD/web-extension" -name '*.js' -print0)
-  echo "$count souborů v pořádku"
-fi
+check_js_syntax "$BUILD/web-extension"
 
 # --- 2. Překlad -------------------------------------------------------------------------------------------------
 step "Překlad Swiftu ($ARCH, macOS $MIN_MACOS+)"
@@ -142,110 +134,16 @@ cp "$OBJ/app" "$APP/Contents/MacOS/$APP_NAME"
 cp "$OBJ/extension" "$APPEX/Contents/MacOS/$EXT_NAME"
 iconutil -c icns "$OBJ/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
 # Jazyky aplikace (macos/App/<jazyk>.lproj) – podle nich je pozná App Store i macOS
-LANGS_XML=""
 for lproj in "$ROOT/macos/App/"*.lproj; do
   [ -d "$lproj" ] || die "v macos/App chybí jazykové složky *.lproj"
   ditto "$lproj" "$APP/Contents/Resources/$(basename "$lproj")"
-  LANGS_XML+=$'\t\t'"<string>$(basename "$lproj" .lproj)</string>"$'\n'
 done
 # Rozšíření pro Safari = složka Resources rozšíření (manifest.json v ní)
 ditto "$BUILD/web-extension" "$APPEX/Contents/Resources"
 
-COPYRIGHT="AllyZap © Jan Pňakovič, GNU GPL v3.0. Bez vztahu k Alza.cz a.s."
-
-cat >"$APP/Contents/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
-	<key>CFBundleAllowMixedLocalizations</key>
-	<true/>
-	<key>CFBundleLocalizations</key>
-	<array>
-${LANGS_XML}	</array>
-	<key>CFBundleDisplayName</key>
-	<string>$APP_NAME</string>
-	<key>CFBundleExecutable</key>
-	<string>$APP_NAME</string>
-	<key>CFBundleIconFile</key>
-	<string>AppIcon</string>
-	<key>CFBundleIdentifier</key>
-	<string>$BUNDLE_ID</string>
-	<key>CFBundleInfoDictionaryVersion</key>
-	<string>6.0</string>
-	<key>CFBundleName</key>
-	<string>$APP_NAME</string>
-	<key>CFBundlePackageType</key>
-	<string>APPL</string>
-	<key>CFBundleShortVersionString</key>
-	<string>$VERSION</string>
-	<key>CFBundleVersion</key>
-	<string>$BUILD_NUMBER</string>
-	<key>CFBundleSupportedPlatforms</key>
-	<array>
-		<string>MacOSX</string>
-	</array>
-	<key>LSApplicationCategoryType</key>
-	<string>public.app-category.utilities</string>
-	<key>LSMinimumSystemVersion</key>
-	<string>$MIN_MACOS</string>
-	<key>NSHighResolutionCapable</key>
-	<true/>
-	<key>NSHumanReadableCopyright</key>
-	<string>$COPYRIGHT</string>
-	<key>NSPrincipalClass</key>
-	<string>NSApplication</string>
-	<key>AlzaExtensionBundleIdentifier</key>
-	<string>$EXT_ID</string>
-	<key>AlzaAdHocSigned</key>
-	<$AD_HOC/>
-</dict>
-</plist>
-EOF
-
-cat >"$APPEX/Contents/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
-	<key>CFBundleDisplayName</key>
-	<string>$APP_NAME</string>
-	<key>CFBundleExecutable</key>
-	<string>$EXT_NAME</string>
-	<key>CFBundleIdentifier</key>
-	<string>$EXT_ID</string>
-	<key>CFBundleInfoDictionaryVersion</key>
-	<string>6.0</string>
-	<key>CFBundleName</key>
-	<string>$EXT_NAME</string>
-	<key>CFBundlePackageType</key>
-	<string>XPC!</string>
-	<key>CFBundleShortVersionString</key>
-	<string>$VERSION</string>
-	<key>CFBundleVersion</key>
-	<string>$BUILD_NUMBER</string>
-	<key>CFBundleSupportedPlatforms</key>
-	<array>
-		<string>MacOSX</string>
-	</array>
-	<key>LSMinimumSystemVersion</key>
-	<string>$MIN_MACOS</string>
-	<key>NSHumanReadableCopyright</key>
-	<string>$COPYRIGHT</string>
-	<key>NSExtension</key>
-	<dict>
-		<key>NSExtensionPointIdentifier</key>
-		<string>com.apple.Safari.web-extension</string>
-		<key>NSExtensionPrincipalClass</key>
-		<string>SafariWebExtensionHandler</string>
-	</dict>
-</dict>
-</plist>
-EOF
+# Info.plist aplikace i rozšíření ze stejného zdroje jako Xcode projekt pro App Store (tools/info_plist.py)
+/usr/bin/python3 -I "$ROOT/tools/info_plist.py" write "$ROOT" "$APP/Contents/Info.plist" "$APPEX/Contents/Info.plist" \
+  "$BUNDLE_ID" "$VERSION" "$BUILD_NUMBER" "$AD_HOC"
 plutil -lint -s "$APP/Contents/Info.plist" "$APPEX/Contents/Info.plist"
 
 # --- 4. Podpis --------------------------------------------------------------------------------------------------

@@ -581,9 +581,11 @@ test("issue #4 – #5 připomínka cashbacku: příznak notifiedOpen až po doru
 
 test("issue #4 – #5 finishRun a flushPendingNotifications vracejí nedoručené do fronty", () => {
   const source = read("src/background.js");
+  // Audit 2026-12-07: obě doručují přes deliverPending – nedoručené zpět do fronty, doručené ze stavu pryč až po odeslání
   for (const name of ["finishRun", "flushPendingNotifications"]) {
-    assert.match(functionSource(source, name), /notifyChanges\(pending\)\s*\.then\(requeueNotifications\)/, name);
+    assert.match(functionSource(source, name), /await deliverPending\(\)/, name);
   }
+  assert.match(functionSource(source, "deliverPending"), /notifyChanges\(pending\)\.then\(\(failed\) => settleNotifications\(pending, failed\)\)/);
   const reminders = functionSource(source, "updateCashbackReminders");
   const notify = reminders.indexOf("await notifyCashback(");
   const flags = reminders.indexOf("merge: { [key]: flags }");

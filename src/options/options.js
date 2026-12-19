@@ -30,6 +30,8 @@ const OPTIONS_ICONS = {
   welcomeLink: "explore",
   newsLink: "news",
   rateLink: "star",
+  webLink: "language",
+  repoLink: "build",
   tracking: "chart",
   notifications: "bell",
   testNotifications: "bell",
@@ -54,16 +56,18 @@ const OPTIONS_ICONS = {
   tabHidden: "visibility",
   tabData: "storage",
   tabLog: "history",
+  sideYear: "event",
+  sidePrices: "chart",
+  sideInvoices: "download",
   cleanupBannerStart: "cleaning",
   cleanupDelete: { icon: "delete", tone: true },
   actionFailed: { icon: "warning", tone: true },
   unwatch: "bell-off",
 };
 
-// Vyzkoušet notifikace (renderNotificationTest): undefined = nezkoušeno, null = služba neodpověděla, jinak odpověď.
-// Nahoře – vykreslení textů (applyStaticTexts) běží hned při načtení
-let notificationTest;
-let notificationTestRunning = false;
+// Vyzkoušet notifikace (setupNotificationTest v options-texts.js – stejné jako v průvodci). Nahoře – vykreslení textů
+// (applyStaticTexts) běží hned při načtení
+const renderNotificationTest = setupNotificationTest(t);
 
 function setText(element, key, ...params) {
   element.textContent = t(key, ...params);
@@ -147,6 +151,8 @@ function applyLanguage(settings) {
   if (typeof renderVouchers === "function") renderVouchers().catch(logError);
   if (typeof renderProductCodes === "function") renderProductCodes().catch(logError);
   if (typeof renderHidden === "function") renderHidden().catch(logError); // Skryté ve výpisech (options-hidden.js)
+  if (typeof renderExtraStatus === "function") renderExtraStatus(); // AllyZap Extra (options-extra.js)
+  if (typeof renderJournalStats === "function") renderJournalStats().catch(logError);
 }
 
 function renderVersion() {
@@ -170,6 +176,12 @@ function updateDependentRows() {
   toggle("energyRow", form.energyCost.checked);
   toggle("energyUsageRow", form.energyCost.checked);
   toggle("energyHoursRow", form.energyCost.checked);
+  // Funkce AllyZap Extra jen se zapnutým Extra (v Safari mají Extra všichni – AlzaExtra.forAll)
+  const extra = AlzaExtra.isOn({ extraEnabled: form.extraEnabled.checked });
+  // Rok s AllyZap je pro všechny – nezamyká se
+  ["monthlySummaryRow", "extraInvoicesRow", "extraPricesRow", "extraThemeRow", "extraIconRow", "darkAlzaRow"].forEach((rowId) => toggle(rowId, extra));
+  document.querySelectorAll("#extraInvoicesRow button, #extraPricesRow button").forEach((button) => (button.disabled = !extra));
+  document.getElementById("extraLockedNote").hidden = extra || AlzaExtra.comingSoon; // Před vydáním Extra místo ní upoutávka
   form.checkTime.hidden = form.checkSchedule.value !== "daily"; // Čas jen u kontroly jednou denně
   returnDaysCustom.hidden = returnPreset.value !== "custom"; // Počet dní jen u vlastní lhůty
 }
@@ -209,6 +221,9 @@ function updateBudgetUnit(settings) {
 // Odkaz na nápovědu v hlavičce – v jazyce zvoleném v nastavení
 function updateHelpLink(settings) {
   document.getElementById("helpLink").href = AlzaCore.getHelpUrl(AlzaCore.getUiLanguage(settings));
+  document.getElementById("webLink").href = AlzaCore.getWebsiteUrl(AlzaCore.getUiLanguage(settings));
+  document.getElementById("repoLink").href = AlzaCore.links.repo;
+  document.getElementById("authorLink").href = AlzaCore.links.author;
 }
 
 async function loadSettings() {
@@ -241,9 +256,18 @@ async function loadSettings() {
   updateEnergyField(settings);
   form.uiLanguage.value = settings.uiLanguage;
   form.primaryDomain.value = Object.hasOwn(AlzaCore.domains, settings.primaryDomain) ? settings.primaryDomain : "auto";
+  form.extraEnabled.checked = settings.extraEnabled;
+  form.monthlySummary.checked = settings.monthlySummary;
+  form.extraTheme.value = Object.hasOwn(AlzaExtra.themes, settings.extraTheme) ? settings.extraTheme : AlzaExtra.defaultTheme;
+  form.extraIcon.value = AlzaExtra.icons.includes(settings.extraIcon) ? settings.extraIcon : "default";
+  form.darkAlza.value = AlzaExtra.darkAlzaMode({ darkAlza: settings.darkAlza }); // Starší true / false = on / off
+  form.uiTheme.value = ["light", "dark"].includes(settings.uiTheme) ? settings.uiTheme : "system";
+  form.journal.checked = settings.journal;
+  AlzaExtra.applyTheme(document, settings);
   updateHelpLink(settings);
   applyLanguage(settings);
   updateDependentRows();
+  if (typeof renderExtraStatus === "function") renderExtraStatus(); // AllyZap Extra (options-extra.js)
 }
 
 // „✓ Uloženo“ / chyba vpravo v řadě záložek nastavení
@@ -281,6 +305,13 @@ async function saveSettings(source) {
     energyCost: form.energyCost.checked,
     uiLanguage: form.uiLanguage.value,
     primaryDomain: form.primaryDomain.value,
+    extraEnabled: form.extraEnabled.checked,
+    monthlySummary: form.monthlySummary.checked,
+    extraTheme: form.extraTheme.value,
+    extraIcon: form.extraIcon.value,
+    darkAlza: form.darkAlza.value,
+    uiTheme: form.uiTheme.value,
+    journal: form.journal.checked,
   };
   // Čísla ceny provozu: mimo rozsah nebo prázdné = zůstane uložená hodnota. Rozsahy jsou stejné jako u importu
   // zálohy (OptionsData.SETTING_RANGES)
@@ -298,6 +329,7 @@ async function saveSettings(source) {
   settings.purchaseReturnDays = returnDays ?? settings.purchaseReturnDays;
   settings.energyCyclesPerWeek = energyCycles ?? settings.energyCyclesPerWeek;
   await AlzaStore.run({ type: "assign", key: SETTINGS_KEY, values: settings });
+  AlzaExtra.applyTheme(document, settings);
   updateHelpLink(settings);
   applyLanguage(settings);
 
@@ -325,28 +357,6 @@ form.addEventListener("change", (event) => {
   saveSettings(event.target).catch((error) => showSaved(event.target, t("saveFailed", error.message)));
 });
 form.addEventListener("submit", (event) => event.preventDefault());
-
-// Pod tlačítkem Vyzkoušet notifikace rada podle systému, po zkoušce i výsledek: služba na pozadí pošle ukázkové
-// notifikace a odpoví, kolik jich prohlížeč přijal. Jestli je systém ukázal, rozšíření nepozná
-function renderNotificationTest() {
-  const output = document.getElementById("testNotificationsResult");
-  const text = t;
-  const outcome = notificationTestRunning ? { text: t("testNotificationsSending"), error: false } : describeNotificationTest(notificationTest, text);
-  output.textContent = outcome.text;
-  output.classList.toggle("error", outcome.error);
-  appendNotificationSettingsButton(output, text); // jen Safari
-}
-
-document.getElementById("testNotifications").addEventListener("click", async (event) => {
-  const button = event.currentTarget;
-  button.disabled = true;
-  notificationTestRunning = true;
-  renderNotificationTest();
-  notificationTest = await chrome.runtime.sendMessage({ action: "watchTestNotifications" }).catch(() => null);
-  notificationTestRunning = false;
-  renderNotificationTest();
-  button.disabled = false;
-});
 
 // === Hlídané produkty a cílové ceny ===
 
@@ -418,6 +428,12 @@ function showActionError(error) {
 }
 window.addEventListener("unhandledrejection", (event) => showActionError(event.reason));
 window.addEventListener("error", (event) => showActionError(event.error || event.message));
+
+// Potvrzení ve společném dialogu rozšíření (AlzaDialog, src/shared/dialog.js) místo confirm() – okno prohlížeče
+// k rozšíření nepasuje. Vrací Promise<boolean>; volají ho i options-owned.js, options-vouchers.js a options-extra.js
+function confirmDialog({ title, name = null, text = "", confirmLabel = t("dialogDelete"), danger = true }) {
+  return AlzaDialog.confirm({ title, name, text, confirmLabel, cancelLabel: t("dialogCancel"), closeLabel: t("dialogClose"), danger });
+}
 
 function smallButton(text, title, onClick) {
   const button = Object.assign(document.createElement("button"), { type: "button", textContent: text, title });
@@ -543,6 +559,8 @@ async function renderProducts() {
     .filter(({ info }) => info && isKnownDomain(info.domain));
   const historyKey = ({ info }) => AlzaCore.getHistoryKey(info.domain, info.url);
   const histories = await chrome.storage.local.get(products.map(historyKey));
+  // Ceny bez DPH, ukazuje-li je tak Alza (volba v účtu) – sazbou produktu
+  const rateFor = await AlzaCore.loadNetDisplayRates(products.map(({ info }) => info));
 
   products.forEach((product) => {
     const history = histories[historyKey(product)] || [];
@@ -555,12 +573,13 @@ async function renderProducts() {
   const body = table.createTBody();
   sortItems(products, PRODUCT_COLUMNS, productsView).forEach((product) => {
       const { key, watched: watchedItem, target, info, name, lowest, since } = product;
-      const format = (price) => AlzaCore.formatPrice(price, info.domain);
+      const rate = rateFor(info.domain, info.url);
+      const format = (price) => AlzaCore.formatPrice(price, info.domain, rate);
       const row = body.insertRow();
 
       productCell(row, { url: info.url, name, image: info.image, domain: info.domain });
       cell(row, lowest === null ? "–" : format(lowest), target && lowest !== null && lowest <= target.price ? "reached" : null);
-      cell(row, target ? iconText("target", AlzaCore.formatTargetValue(target.price, target, info.domain, AlzaCore.domains[info.domain]?.lang)) : "–");
+      cell(row, target ? iconText("target", AlzaCore.formatTargetValue(target.price, target, info.domain, AlzaCore.domains[info.domain]?.lang, rate)) : "–");
       cell(row, since ? formatDate(since) : "–");
 
       const actions = document.createElement("span");
@@ -590,12 +609,17 @@ const {
   isPlainObject,
   isOptionalString,
   isKnownDomain,
-  toImportTime,
-  toImportImage,
   sanitizeProductMap,
+  sanitizeWatchLists,
+  PRICE_TYPE_PATTERN,
+  isHistory,
+  splitImportBatches,
+  toCsv,
   sanitizeCashbackReminders,
   sanitizeVouchers,
   sanitizeNotes,
+  sanitizeUnitOverrides,
+  sanitizeListBudgets,
   sanitizeHidden,
   sanitizeHiddenBrands,
   sanitizeSettings,
@@ -639,22 +663,7 @@ async function getBackupData() {
   return Object.fromEntries(Object.entries(all).filter(([key]) => BACKUP_KEY_PATTERN.test(key)));
 }
 
-// Typ ceny se používá i v názvu CSS třídy – jen písmena, číslice a podtržítko
-const PRICE_TYPE_PATTERN = /^\w+$/;
-const isPriceMap = (prices) =>
-  isPlainObject(prices) && Object.entries(prices).every(([type, price]) => PRICE_TYPE_PATTERN.test(type) && Number.isFinite(price));
-const isHistory = (value) =>
-  Array.isArray(value) &&
-  value.every(
-    (entry) =>
-      isPlainObject(entry) &&
-      Number.isFinite(entry.t) &&
-      Number.isFinite(entry.s) &&
-      isPriceMap(entry.p) &&
-      isOptionalString(entry.a) &&
-      (entry.n === undefined || typeof entry.n === "string")
-  );
-
+// Historii ze zálohy kontroluje OptionsData.isHistory (časy, kladné ceny, typ ceny PRICE_TYPE_PATTERN)
 const MAX_IMPORT_BYTES = 200 * 1024 * 1024; // Větší soubor by stránku zamrazil – záloha tak velká nebývá
 
 // Meta klíč záznamu ceny ve správném tvaru? Čas v budoucnosti (posunuté hodiny, ruční úprava zálohy) by
@@ -709,35 +718,8 @@ function sanitizePriceRecords(value) {
   );
 }
 
-// Importované nastavení kontroluje OptionsData.sanitizeSettings (známé volby, správný typ, rozsah jako formulář)
-
-// Hlídané seznamy bez products by rozbily popup i službu na pozadí; produkty jen s adresou Alzy
-function sanitizeWatchLists(value) {
-  const isListProduct = ([url, info]) => AlzaCore.isAlzaUrl(url) && isPlainObject(info) && isOptionalString(info.name) && isOptionalString(info.image);
-  const isListId = (listId) => (typeof listId === "string" && listId !== "") || Number.isFinite(listId);
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([, list]) => isPlainObject(list) && isKnownDomain(list.domain) && isListId(list.listId) && isOptionalString(list.name))
-      .map(([key, list]) => [
-        key,
-        {
-          domain: list.domain,
-          listId: list.listId,
-          name: list.name ?? null,
-          url: AlzaCore.isAlzaUrl(list.url) ? list.url : null,
-          since: list.since == null ? null : toImportTime(list.since),
-          syncedAt: list.syncedAt == null ? null : toImportTime(list.syncedAt),
-          products: isPlainObject(list.products)
-            ? Object.fromEntries(
-                Object.entries(list.products)
-                  .filter(isListProduct)
-                  .map(([url, info]) => [url, { ...info, image: toImportImage(info.image) }])
-              )
-            : {},
-        },
-      ])
-  );
-}
+// Importované nastavení kontroluje OptionsData.sanitizeSettings (známé volby, správný typ, rozsah jako formulář),
+// hlídané seznamy OptionsData.sanitizeWatchLists (klíč seznamu, produkty jen z Alzy domény seznamu)
 
 // Stejná data jako v záloze (smazání všech dat: od stažení zálohy se nic nezměnilo) – po klíčích, nezávisle na pořadí
 function sameBackupData(current, backup) {
@@ -772,14 +754,12 @@ document.getElementById("exportCsv").addEventListener("click", async () => {
     Object.entries(items || {}).forEach(([key, item]) => item && (names[key] ??= { url: item.url, name: item.name }))
   );
 
-  // Buňka začínající = + - @ by se v Excelu vyhodnotila jako vzorec (název produktu je z webu / zálohy)
-  const quote = (value) => {
-    const text = String(value ?? "");
-    return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
-  };
-  // Data souboru, ne texty stránky – formát pro český Excel (středník, desetinná čárka) bez ohledu na jazyk
+  // Data souboru, ne texty stránky – formát pro český Excel (středník, desetinná čárka, ochrana před vzorci:
+  // OptionsData.toCsv) bez ohledu na jazyk
   const date = (ts) => new Date(ts).toLocaleString("cs-CZ");
-  const rows = [["domena", "produkt", "nazev", "url", "od", "do", "dostupnost", "typ_ceny", "cena"]];
+  // Ceny se ukládají s DPH; bez DPH sazbou produktu (záznam ceny), jinak základní sazbou domény – zaokrouhlené jako
+  // ceny Alzy (volba „Zobrazovat ceny bez DPH“ v účtu – firemní nákup)
+  const rows = [["domena", "produkt", "nazev", "url", "od", "do", "dostupnost", "typ_ceny", "cena_s_dph", "sazba_dph", "cena_bez_dph"]];
 
   Object.entries(data)
     .filter(([key]) => key.startsWith(HISTORY_PREFIX))
@@ -788,29 +768,34 @@ document.getElementById("exportCsv").addEventListener("click", async () => {
       const [, domain, id] = key.match(HISTORY_KEY_PATTERN) || [];
       const { url = "", name = "" } = names[productKey] || {};
       const lang = AlzaCore.domains[domain]?.lang || "cz";
+      const rate = AlzaCore.getTextVatRate(domain, data[`${AlzaCore.storagePrefixes.price}${productKey}`]);
       let currentName = name;
       (Array.isArray(entries) ? entries : []).forEach((entry) => {
         if (entry.n) currentName = entry.n;
         const base = [domain, id, currentName, url, date(entry.t), date(entry.s), AlzaCore.getAvailabilityLabel(entry.a, lang)];
         const prices = Object.entries(entry.p || {});
-        if (prices.length === 0) rows.push([...base, "", ""]);
-        prices.forEach(([type, price]) => rows.push([...base, AlzaCore.translate(lang, `type_${type}`), String(price).replace(".", ",")]));
+        if (prices.length === 0) rows.push([...base, "", "", "", ""]);
+        prices.forEach(([type, price]) =>
+          rows.push([...base, AlzaCore.translate(lang, `type_${type}`), price, rate ?? "", rate === null ? "" : AlzaCore.toShownPrice(price, rate, domain)])
+        );
       });
     });
 
-  // BOM + středník, ať český Excel soubor otevře rovnou správně
-  download(`allyzap-historie-${today()}.csv`, `﻿${rows.map((row) => row.map(quote).join(";")).join("\r\n")}`, "text/csv");
+  download(`allyzap-historie-${today()}.csv`, toCsv(rows), "text/csv");
   showBackupInfo(t("exportedCsv", rows.length - 1));
 });
 
 const importFile = document.getElementById("importFile");
 document.getElementById("importJson").addEventListener("click", () => importFile.click());
 
+// Import běží jednou – druhý soubor vybraný během čtení nebo potvrzení prvního se ignoruje
+let importRunning = false;
 importFile.addEventListener("change", async () => {
   const file = importFile.files[0];
   importFile.value = "";
-  if (!file) return;
+  if (!file || importRunning) return;
 
+  importRunning = true;
   try {
     if (file.size > MAX_IMPORT_BYTES) throw new Error(t("importTooBig"));
     const backup = JSON.parse(await file.text());
@@ -839,8 +824,14 @@ importFile.addEventListener("change", async () => {
       } else if (key === AlzaCore.storageKeys.notes) {
         valid[key] = sanitizeNotes(value);
         skipped += Math.max(0, Object.keys(value).length - Object.keys(valid[key]).length);
+      } else if (key === AlzaCore.storageKeys.unitOverrides) {
+        valid[key] = sanitizeUnitOverrides(value);
+        skipped += Math.max(0, Object.keys(value).length - Object.keys(valid[key]).length);
       } else if (key === AlzaCore.storageKeys.hidden) {
         valid[key] = sanitizeHidden(value);
+        skipped += Math.max(0, Object.keys(value).length - Object.keys(valid[key]).length);
+      } else if (key === AlzaCore.storageKeys.listBudgets) {
+        valid[key] = sanitizeListBudgets(value);
         skipped += Math.max(0, Object.keys(value).length - Object.keys(valid[key]).length);
       } else if (key === AlzaCore.storageKeys.hiddenBrands) {
         valid[key] = sanitizeHiddenBrands(value);
@@ -872,17 +863,31 @@ importFile.addEventListener("change", async () => {
 
     const histories = Object.keys(valid).filter((key) => key.startsWith(HISTORY_PREFIX)).length;
     const exported = backup.exportedAt ? new Date(backup.exportedAt).toLocaleString(ui.locale) : t("importUnknownDate");
-    const question = t("importConfirm", exported, count, histories);
-    if (!confirm(question)) return;
+    // Import nic nemaže (jen doplní a přepíše) – modré tlačítko, ne červené
+    if (!(await confirmDialog({ title: t("importConfirmTitle"), text: t("importConfirm", exported, count, histories), confirmLabel: t("importConfirmButton"), danger: false }))) return;
 
     // Vše sloučit se stávajícími daty, ať import nesmaže, co v záloze není: seznamy, hlídané produkty,
     // cílové ceny, uložené ceny a nastavení po položkách, historii podle času záznamů (AlzaStore importData –
-    // ve frontě služby na pozadí, souběžná kontrola se nepřepíše)
-    await AlzaStore.run({ type: "importData", items: valid });
+    // ve frontě služby na pozadí, souběžná kontrola se nepřepíše). Po dávkách (OptionsData.splitImportBatches) –
+    // celá záloha by se do jedné zprávy nevešla. Když dávka selže, hlášení řekne, kolik položek už je uložených;
+    // import jde spustit znovu (slučuje, nic nezdvojí)
+    let done = 0;
+    try {
+      for (const batch of splitImportBatches(valid)) {
+        await AlzaStore.run({ type: "importData", items: batch });
+        done += Object.keys(batch).length;
+      }
+    } catch (error) {
+      if (done > 0) loadSettings();
+      showBackupInfo(t("importFailed", error.message) + t("importedPartial", done, count), true);
+      return;
+    }
     showBackupInfo(t("imported", count) + (skipped ? t("importedSkipped", skipped) : ""));
     loadSettings();
   } catch (error) {
     showBackupInfo(t("importFailed", error.message), true);
+  } finally {
+    importRunning = false;
   }
 });
 
@@ -903,18 +908,23 @@ async function deleteStaleProducts(keys) {
   return removed.length;
 }
 
+// Úklid běží jednou – další klik během čtení dat nebo potvrzení nic nespustí
+let cleanupRunning = false;
 async function runCleanup(report) {
+  if (cleanupRunning) return;
+  cleanupRunning = true;
   try {
     const stale = AlzaCore.findStaleProducts(await chrome.storage.local.get(null));
     if (stale.length === 0) {
       report(t("cleanupNothing"));
       return;
     }
-    const question = t("cleanupConfirm", stale.length);
-    if (!confirm(question)) return;
+    if (!(await confirmDialog({ title: t("cleanupConfirmTitle"), text: t("cleanupConfirm", stale.length) }))) return;
     report(t("cleanupDone", await deleteStaleProducts(new Set(stale.map((product) => product.key)))));
   } catch (error) {
     report(t("cleanupFailed", error.message), true);
+  } finally {
+    cleanupRunning = false;
   }
 }
 
@@ -956,8 +966,9 @@ function nameFromUrl(url) {
   }
 }
 
-async function loadStoredProducts() {
-  const all = await chrome.storage.local.get(null);
+// all = celé storage (refreshStoredProducts ho čte jednou – i pro odhad obsazeného místa ve Firefoxu)
+function loadStoredProducts(all) {
+  const vatChecks = all[AlzaCore.storageKeys.vatCheck]; // Ceny bez DPH (volba v účtu Alzy) – getNetDisplayRate
   const staleKeys = new Set(AlzaCore.findStaleProducts(all).map((product) => product.key));
   const products = new Map();
   const get = (domain, url, key = AlzaCore.getProductKey(domain, url)) => {
@@ -1029,6 +1040,8 @@ async function loadStoredProducts() {
     const history = product.history || [];
     const last = history[history.length - 1];
     const recordPrices = product.record ? AlzaCore.toPriceMap(product.record) : {};
+    // Ceny bez DPH, ukazuje-li je tak Alza (volba v účtu) – sazbou produktu ze záznamu
+    const netRate = AlzaCore.getNetDisplayRate(vatChecks, product.domain, product.record);
     const historyLows = history.map((entry) => AlzaCore.getLowestPrice(entry.p)).filter((price) => price !== null);
     const plausibleLows = history.map((entry) => AlzaCore.getPlausiblePayNowPrice(entry.p)).filter((price) => price !== null); // Bez cashbacku a výkupu
     // Proč se produkt sleduje: { icon, text } – v tabulce ikona a text, k řazení a v bublině jen texty
@@ -1036,7 +1049,7 @@ async function loadStoredProducts() {
       ...product.lists.map((name) => ({ icon: "list", text: name })),
       ...(product.watched ? [{ icon: "bell", text: t("reasonDetail") }] : []),
       ...(product.target
-        ? [{ icon: "target", text: AlzaCore.formatTargetValue(product.target.price, product.target, product.domain, AlzaCore.domains[product.domain]?.lang) }]
+        ? [{ icon: "target", text: AlzaCore.formatTargetValue(product.target.price, product.target, product.domain, AlzaCore.domains[product.domain]?.lang, netRate) }]
         : []),
       ...(product.browsed ? [{ icon: "visibility", text: t("reasonBrowsed") }] : []),
     ];
@@ -1046,6 +1059,7 @@ async function loadStoredProducts() {
       ...product,
       reasons,
       stale,
+      netRate,
       name: product.name || (product.url ? nameFromUrl(product.url) : product.key),
       tracked: product.lists.length > 0 || product.watched || Boolean(product.target),
       // Aktuální cena = cena k zaplacení (bez cashbacku a výkupu), jako minimum vedle ní
@@ -1060,6 +1074,8 @@ async function loadStoredProducts() {
 // Smaže historii a uložené ceny produktu; hlídání a cílová cena zůstávají (pak se data začnou ukládat znovu)
 async function deleteProductData(product) {
   await AlzaStore.run({ type: "removeProducts", productKeys: [product.key] });
+  // Mohl být navržený ke smazání – modré číslo na ikoně a upozornění v popupu přepočítá služba na pozadí
+  chrome.runtime.sendMessage({ action: "cleanupRefresh" }).catch(() => {});
 }
 
 function renderStoredProducts() {
@@ -1095,7 +1111,7 @@ function renderStoredProducts() {
   });
   const body = table.createTBody();
   pageItems.forEach((product) => {
-    const format = (price) => (price === null || price === undefined ? "–" : AlzaCore.formatPrice(price, product.domain));
+    const format = (price) => (price === null || price === undefined ? "–" : AlzaCore.formatPrice(price, product.domain, product.netRate));
     const row = body.insertRow();
     if (!product.tracked) row.className = "untracked";
 
@@ -1117,8 +1133,8 @@ function renderStoredProducts() {
       hasData
         ? AlzaIcons.prepend(
             smallButton("", t("deleteProductTitle"), async () => {
-              const note = product.tracked ? t("deleteProductStillTracked") : "";
-              if (!confirm(t("deleteProductConfirm", product.name) + note)) return;
+              const text = [t("deleteProductConfirm"), ...(product.tracked ? [t("deleteProductStillTracked")] : [])].join("\n\n");
+              if (!(await confirmDialog({ title: t("deleteProductTitle"), name: product.name, text }))) return;
               await deleteProductData(product);
             }),
             "delete"
@@ -1160,10 +1176,11 @@ function renderPager(pager, total, pageCount, from, shown) {
 }
 
 async function refreshStoredProducts() {
-  storedProducts = await loadStoredProducts();
+  const all = await chrome.storage.local.get(null);
+  storedProducts = loadStoredProducts(all);
   setTabCount("countData", storedProducts.length);
   renderCleanupBanner();
-  const bytes = await getBytesInUse();
+  const bytes = await getBytesInUse(all);
   const tracked = storedProducts.filter((product) => product.tracked).length;
   const entries = storedProducts.reduce((sum, product) => sum + (product.history?.length || 0), 0);
   const kilobytes = (bytes / 1024).toLocaleString(ui.locale, { maximumFractionDigits: 0 });
@@ -1465,6 +1482,7 @@ async function renderLists() {
 
   const historyKeys = lists.flatMap((list) => list.entries.map(([url]) => AlzaCore.getHistoryKey(list.domain, url)));
   const histories = await chrome.storage.local.get(historyKeys);
+  const rateFor = await AlzaCore.loadNetDisplayRates(lists.flatMap((list) => list.entries.map(([url]) => ({ domain: list.domain, url }))));
 
   const table = createSortableTable(LIST_COLUMNS, listsView, () => renderLists());
   const body = table.createTBody();
@@ -1487,7 +1505,7 @@ async function renderLists() {
           row,
           setText(
             smallButton("", t("unwatchListTitle"), async () => {
-              if (!confirm(t("unwatchListConfirm", list.name))) return;
+              if (!(await confirmDialog({ title: t("unwatchListDialogTitle"), name: list.name, text: t("unwatchListConfirm"), confirmLabel: t("unwatchListButton") }))) return;
               openLists.delete(list.key);
               await removeFrom(WATCH_LISTS_KEY, list.key)();
             }),
@@ -1495,14 +1513,14 @@ async function renderLists() {
           )
         );
       },
-      detail: () => createListProducts(list, histories),
+      detail: () => createListProducts(list, histories, rateFor),
     })
   );
 
   container.replaceChildren(table);
 }
 
-function createListProducts(list, histories) {
+function createListProducts(list, histories, rateFor = () => null) {
   if (list.entries.length === 0) return Object.assign(document.createElement("p"), { className: "empty", textContent: t("listEmpty") });
 
   const products = list.entries.map(([url, info]) => {
@@ -1523,8 +1541,9 @@ function createListProducts(list, histories) {
 
   const table = createSortableTable(LIST_PRODUCT_COLUMNS, listProductsView, () => renderLists());
   const body = table.createTBody();
-  const format = (price) => (price === null ? "–" : AlzaCore.formatPrice(price, list.domain));
   sortItems(products, LIST_PRODUCT_COLUMNS, listProductsView).forEach((product) => {
+    const rate = rateFor(list.domain, product.url);
+    const format = (price) => (price === null ? "–" : AlzaCore.formatPrice(price, list.domain, rate));
     const row = body.insertRow();
     productCell(row, { ...product, domain: list.domain });
     cell(row, format(product.lowest));
@@ -1644,7 +1663,7 @@ renderLog().catch((error) => console.error("Log běhů se nepodařilo načíst:"
 // === Pohledy a záložky ===
 // Dva pohledy (skupiny v bočním panelu): Moje data – záložky dat, výchozí; Nastavení – formulář po záložkách a Logy běhů.
 // Vybraná záložka nastavení se pamatuje v prohlížeči (localStorage – jen pohodlí, bez něj se otevře první)
-const SETTINGS_TABS = ["tracking", "notifications", "categories", "general", "log"]; // log = Logy běhů (diagnostika)
+const SETTINGS_TABS = ["tracking", "notifications", "categories", "general", "extra", "log"]; // log = Logy běhů (diagnostika)
 const SETTINGS_TAB_KEY = "alzaSettingsTab";
 const dataViewBox = document.getElementById("viewData");
 
@@ -1678,6 +1697,8 @@ document.querySelectorAll('[role="tablist"]').forEach(setupTabKeys);
 // panelu zůstane zapamatovaná položka v pořadí tabulátoru (tabIndex), jen bez výběru
 let currentView = "data";
 const panelTitle = Object.assign(document.createElement("h2"), { className: "panel-title" });
+const PRICE_TABS = ["lists", "products", "owned", "codes"]; // Karty s cenami – štítek „Ceny s DPH“ / „Ceny bez DPH“
+let vatNetHosts = []; // Domény, kde Alza ukazuje ceny bez DPH (loadVatMode)
 
 function showView(view) {
   currentView = view;
@@ -1703,6 +1724,13 @@ function updatePanelTitle() {
   const count = button.querySelector(".tab-count")?.textContent;
   panelTitle.replaceChildren(button.querySelector("[data-i18n]").textContent.trim());
   if (count) panelTitle.append(" ", Object.assign(document.createElement("span"), { className: "panel-count", textContent: `(${count})` }));
+  // Režim cen vždy – výchozí s DPH, bez DPH podle volby v účtu Alzy (bublina vysvětlí, kde a proč)
+  if (currentView === "data" && PRICE_TABS.includes(button.dataset.tab)) {
+    const net = vatNetHosts.length > 0;
+    const vat = AlzaIcons.prepend(Object.assign(document.createElement("span"), { className: "panel-vat", textContent: t(net ? "vatNetChip" : "vatGrossChip") }), "info");
+    vat.title = net ? t("vatNetNote", vatNetHosts.join(", ")) : t("vatGrossNote");
+    panelTitle.append(vat);
+  }
   if (panel.firstElementChild !== panelTitle) panel.prepend(panelTitle);
 }
 
@@ -1795,6 +1823,22 @@ renderNewsDot().catch((error) => console.error("Novinky:", error));
 
 renderErrorSummary().catch((error) => console.error("Log chyb se nepodařilo načíst:", error));
 
+// Ceny s DPH / bez DPH (volba v účtu Alzy): tabulky Mých dat ukazují ceny jako Alza – štítek v nadpisu karet s cenami
+// (updatePanelTitle). Domény v režimu bez DPH podle posledního ověření
+async function loadVatMode() {
+  const key = AlzaCore.storageKeys.vatCheck;
+  const { [key]: vatChecks } = await chrome.storage.local.get(key);
+  vatNetHosts = AlzaCore.getNetDisplayHosts(vatChecks);
+  updatePanelTitle();
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes[AlzaCore.storageKeys.vatCheck]) loadVatMode().catch((error) => console.error("Režim DPH:", error));
+});
+loadVatMode().catch((error) => console.error("Režim DPH:", error));
+
 renderVersion();
 loadSettings().catch((error) => console.error("Nastavení se nepodařilo načíst:", error));
 renderProducts().catch((error) => console.error("Hlídané produkty se nepodařilo načíst:", error));
+
+// AllyZap Extra: partnerský kód u kliknutí na odkaz na Alzu (AlzaExtra.trackAffiliateClicks)
+AlzaExtra.trackAffiliateClicks(document);

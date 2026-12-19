@@ -1,5 +1,5 @@
 // Načte content script (src/content.js a vyjmenované části z src/content/) nad jádrem a úložištěm do izolovaného
-// kontextu s malou náhradou DOM – pro testy vykreslení (graf a tabulka historie) a zápisů ze seznamu / detailu
+// kontextu (se společným dialogem src/shared/dialog.js) s malou náhradou DOM – pro testy vykreslení (graf a tabulka historie) a zápisů ze seznamu / detailu
 // produktu v Node bez prohlížeče. AlzaPriceTracker.init() se nevolá, test si nastaví stav a volá metody přímo
 const fs = require("fs");
 const path = require("path");
@@ -99,7 +99,7 @@ function loadContent({ storage = {}, files = [], pathname = "/Order1.htm" } = {}
     AlzaIcons: { create: () => document.createElement("svg"), prepend: (element) => element },
   });
   context.AlzaStore.isWriter = true;
-  for (const file of ["src/content/texts.js", "src/content.js", ...files]) {
+  for (const file of ["src/shared/dialog.js", "src/content/texts.js", "src/content.js", ...files]) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
   }
   const tracker = vm.runInContext("AlzaPriceTracker", context);

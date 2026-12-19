@@ -62,12 +62,14 @@ const AlzaPriceTracker = {
     loadedListName: null, // Jeho vybraná záložka
     listSwitchWait: null, // Zrušení čekání na položky po přepnutí záložky (loadList)
     missingPricesIntervalId: null,
-    // Notifikace o průběhu načítání cen
+    // Upozornění o průběhu načítání cen (content/notices.js); cheaper / pricier = zlevněné a zdražené v tomto kole
     loading: {
       isLoading: false,
       itemsToLoad: 0,
       itemsLoaded: 0,
-      notificationElement: null,
+      cheaper: 0,
+      pricier: 0,
+      doneTimer: null,
     },
     priceRecords: new Map(), // Záznamy cen (klíč produktu → záznam) načtené pro stránku; obnovuje storage.onChanged
     urlObserver: null, // Jediný observer pro sledování změn URL
@@ -75,6 +77,14 @@ const AlzaPriceTracker = {
     emptyListTimer: null, // Kontrola opravdu prázdného seznamu (reloadPrices)
     inFlightItems: new WeakSet(), // Položky, pro které právě probíhá načítání (prevence duplicit)
     historyTriggers: new WeakSet(), // Prvky s listenerem pro otevření historie
+    cashbackLinks: new WeakMap(), // Cena s cashbackem → { url, title } stránky akce pro kartu ceny (price-card.js)
+    // Historie řádků seznamu a košíku pro zobrazení (history.js getDisplayHistories): klíč produktu → záznamy (null =
+    // mezipaměť ještě neběží); historyReading = klíče, které se právě čtou, historyDirty = z nich ty, které se mezitím
+    // změnily (storage.onChanged) – přečtené se pak do mezipaměti nezapíše; historyBatch = čtení čekající na konec průchodu
+    historyCache: null,
+    historyReading: null,
+    historyDirty: null,
+    historyBatch: null,
     noPriceUrls: new Set(), // Neprodávané produkty – prázdná cena u nich není chybějící cena k dotažení
     savedRecords: new Map(), // Právě uložené záznamy (productUrl → record) pro zobrazení bez dalšího čtení storage
     watchMarkerFocus: null, // Zvoneček položky seznamu, na který uživatel klikl s fokusem klávesnice (watch.js)
@@ -85,7 +95,16 @@ const AlzaPriceTracker = {
     cartWarningBypass: false, // Uživatel v upozornění zvolil „Přesto vložit“ – další klik projde
     closeCartWarning: null, // Zavření otevřeného upozornění před vložením do košíku
     saveBlocked: null, // Důvod pozastavení ukládání (nepřihlášen, ceny bez DPH…) – platí do dalšího načtení seznamu
-    saveBlockedElement: null,
+    grossNoticeShown: false, // Upozornění „Ceny AllyZap jsou s DPH“ (Alza ukazuje bez DPH) už se na stránce ukázalo
+    grossPrices: null, // Detail v režimu bez DPH: { url, prices } – ceny stránky s DPH z API (loadGrossPrices)
+    // Zobrazení bez DPH (Alza ukazuje ceny bez DPH – volba v účtu): netPrices = převádět uložené ceny při zobrazení;
+    // sazba (procenta): vatRateContext = řádek, který se právě kreslí (withVatRate), dialogVatRate = otevřený dialog
+    // historie, displayVatRate = produkt na detailu; jinak základní sazba domény (getDisplayVatRate)
+    netPrices: false,
+    vatRateContext: null,
+    dialogVatRate: null,
+    displayVatRate: null,
+    updateCheckTimer: null, // Pravidelná kontrola, jestli se rozšíření neaktualizovalo (content/notices.js)
     watchLists: {}, // Hlídané seznamy (kopie alzaWatchLists) pro vykreslení zvonečků bez čtení storage
     // Zvoneček u položek seznamu (watch.js setupItemWatch): kopie alzaWatchProducts a alzaPurchases, volba
     // watchPurchases; watchIndex = hlídané seznamy podle čísla produktu (spočítaný z watchIndexSource)
@@ -93,6 +112,8 @@ const AlzaPriceTracker = {
     purchases: {},
     watchPurchases: true,
     itemWatchReady: false,
+    watchVersion: 0, // Zvýší se po každé změně hlídání (seznamy, produkty, nákupy, volba) – watch.js addMissingWatchMarkers
+    watchMarkerRows: new WeakMap(), // Řádek → { signature, marker } naposledy vykresleného zvonečku (getWatchMarkerSignature)
     watchIndex: null,
     watchIndexSource: null,
     targets: {}, // Cílové ceny (kopie alzaTargets)
@@ -127,10 +148,16 @@ const AlzaPriceTracker = {
     const isListPage = this.config.targetUrlPattern.test(window.location.href);
     const isProductPage = !isListPage && Boolean(AlzaCore.getProductId(window.location.pathname + window.location.search)) && AlzaCore.isProductDocument(document);
     // Firefox po aktualizaci rozšíření vloží skript do otevřené stránky znovu – plovoucí prvky předchozí verze
-    // (karta tooltipu, bublina množstevní slevy, upozornění u košíku) by zůstaly viset bez posluchačů
+    // (karta tooltipu, bublina množstevní slevy, upozornění u košíku, upozornění dole vlevo) by zůstaly viset bez posluchačů
     document
-      .querySelectorAll(".alza-price-tracker-price-card, .alza-price-tracker-tiers-bubble, .alza-price-tracker-cart-warning, .alza-price-tracker-vouchers")
+      .querySelectorAll(".alza-price-tracker-price-card, .alza-price-tracker-tiers-bubble, .alza-price-tracker-cart-warning, .alza-price-tracker-vouchers, .alza-price-tracker-notices")
       .forEach((element) => element.remove());
+    // Na každé stránce Alzy (ne na stránce nastavení, která content script načítá kvůli dialogu historie): po aktualizaci
+    // rozšíření upozornění s obnovením stránky (content/notices.js)
+    if (AlzaCore.isAlzaUrl(window.location.href)) {
+      this.setupUpdateNotice();
+      this.setupExtraLook();
+    }
     // Jinde (výpisy kategorií, vyhledávání, úvodní stránka) jen naše tooltipy – štítky ceny za kus a lišta
     // kategorie (category.js) mají nápovědu v title; místo systémového tooltipu karta jako na seznamu
     if (!isListPage && !isProductPage) {
@@ -145,9 +172,7 @@ const AlzaPriceTracker = {
 
     // Firefox po aktualizaci rozšíření vloží skript do otevřené stránky znovu – prvky předchozí verze jsou mrtvé
     // (lišta, oznámení) a dostupnost by měla starý příznak, takže by se k ní historie znovu nepřipojila
-    document
-      .querySelectorAll(".alza-price-tracker-toolbar:not(.alza-price-tracker-unit-toolbar), .alza-price-tracker-notification")
-      .forEach((element) => element.remove());
+    document.querySelectorAll(".alza-price-tracker-toolbar:not(.alza-price-tracker-unit-toolbar)").forEach((element) => element.remove());
     document.querySelectorAll(".alza-price-tracker-history-trigger").forEach((element) => element.classList.remove("alza-price-tracker-history-trigger"));
 
     const { currency, locale, lang } = AlzaCore.domains[this.getAlzaDomain()];
@@ -163,7 +188,43 @@ const AlzaPriceTracker = {
         this.state.saveBrowsing = settings.saveBrowsing;
       })
       .catch((error) => console.error("Error loading settings:", error))
+      .then(() => this.loadVatMode(isProductPage))
+      .catch((error) => console.error("AllyZap – režim DPH:", error))
       .finally(() => this.start(isListPage));
+  },
+
+  // AllyZap Extra na stránce Alzy: tmavá Alza (src/dark-alza.js – AllyZapDark) a barvy prvků AllyZap podle motivu
+  // (proměnné --azx-* v css/main.css; výchozí motiv = původní barvy). Po změně nastavení hned i na otevřené stránce
+  setupExtraLook() {
+    const apply = (settings) => {
+      globalThis.AllyZapDark?.set(AlzaExtra.darkAlzaOn(settings));
+      const theme = AlzaExtra.getTheme(settings);
+      const root = document.documentElement.style;
+      const vars = theme.name === AlzaExtra.defaultTheme ? {} : { "--azx-text": theme.accent, "--azx-icon": theme.accent, "--azx-line": theme.line, "--azx-pill": theme.line };
+      ["--azx-text", "--azx-icon", "--azx-line", "--azx-pill"].forEach((name) => (vars[name] ? root.setProperty(name, vars[name]) : root.removeProperty(name)));
+    };
+    // Rozpočty seznamů (lišta seznamu – updateListBudget) jen s Extra
+    const budgetsKey = AlzaCore.storageKeys.listBudgets;
+    const loadBudgets = async (settings) => {
+      this.state.extraOn = AlzaExtra.isOn(settings);
+      const { [budgetsKey]: budgets = {} } = await chrome.storage.local.get(budgetsKey);
+      this.state.listBudgets = budgets;
+      if (typeof this.scheduleListToolbar === "function") this.scheduleListToolbar();
+    };
+    AlzaCore.getSettings()
+      .then((settings) => {
+        apply(settings);
+        return loadBudgets(settings);
+      })
+      .catch(() => {});
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local") return;
+      const change = changes[AlzaCore.storageKeys.settings];
+      if (change) apply({ ...AlzaCore.defaultSettings, ...change.newValue });
+      if (change || changes[budgetsKey]) AlzaCore.getSettings().then(loadBudgets).catch(() => {});
+    });
+    // Tmavá Alza „podle vzhledu rozšíření“ s vzhledem podle systému: přepnutí systému / prohlížeče hned platí i tady
+    window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => AlzaCore.getSettings().then(apply).catch(() => {}));
   },
 
   start(isListPage) {
@@ -273,11 +334,16 @@ const AlzaPriceTracker = {
       if (window.location.href !== lastUrl) {
         lastUrl = window.location.href;
         loadList(true);
-      } else if (!this.state.listSwitchWait && this.state.loadedListName && this.getSelectedListName() === this.state.loadedListName) {
-        // Odebrání / přidání položky ve stejném seznamu – zapamatované položky obnovit (při přepnutí
-        // záložky se mění i vybraná záložka, takže položky nového seznamu se sem nedostanou)
-        this.state.listSignature = this.getListSignature();
+        return;
       }
+      // Odebrání / přidání položky ve stejném seznamu – zapamatované položky obnovit (při přepnutí záložky se mění
+      // i vybraná záložka, takže položky nového seznamu se sem nedostanou). Čtení všech položek a záložky jednou
+      // za snímek, ne po každé dávce změn DOM; mezitím změněná adresa patří loadList
+      const url = lastUrl;
+      this.scheduleFrame("listSignature", () => {
+        if (window.location.href !== url || this.state.listSwitchWait || !this.state.loadedListName) return;
+        if (this.getSelectedListName() === this.state.loadedListName) this.state.listSignature = this.getListSignature();
+      });
     }, { ignoreOwn: true });
 
     observer.observe(document.body, { childList: true, subtree: true });
@@ -351,52 +417,6 @@ const AlzaPriceTracker = {
     }
   },
 
-  // Notifikace o načítání (vytvoří se jednou, pak se jen aktualizuje text)
-  showLoadingNotification(total, loaded) {
-    // Aktualizace stavu načítání
-    this.state.loading.isLoading = true;
-    this.state.loading.itemsToLoad = total;
-    this.state.loading.itemsLoaded = loaded;
-
-    // Pokud notifikace již existuje, pouze aktualizovat její obsah
-    if (this.state.loading.notificationElement) {
-      const progressText = this.state.loading.notificationElement.querySelector(".progress-text");
-      if (progressText) {
-        progressText.textContent = this.translate("loadingProgress", loaded, total);
-      }
-      return;
-    }
-
-    // Vytvoření nové notifikace pomocí CSS tříd
-    const notification = document.createElement("div");
-    notification.className = "alza-price-tracker-notification";
-
-    const spinner = document.createElement("div");
-    spinner.className = "alza-price-tracker-notification-spinner";
-
-    const progressText = document.createElement("span");
-    progressText.className = "progress-text";
-    progressText.textContent = this.translate("loadingProgress", loaded, total);
-
-    notification.appendChild(spinner);
-    notification.appendChild(progressText);
-    document.body.appendChild(notification);
-
-    this.state.loading.notificationElement = notification;
-  },
-
-  // Metoda pro skrytí notifikace o načítání - používá externí CSS
-  hideLoadingNotification() {
-    const notification = this.state.loading.notificationElement;
-    if (!notification) return;
-    // Stav uvolnit hned – načítání dalšího seznamu během animace si vytvoří novou notifikaci,
-    // místo aby aktualizovalo tuhle mizející
-    this.state.loading.notificationElement = null;
-    this.state.loading.isLoading = false;
-    notification.classList.add("fade-out");
-    setTimeout(() => notification.remove(), 300);
-  },
-
   // Metoda pro přidání spinneru k položce - varianta B (hned za cenou)
   addSpinnerToItem(itemElement) {
     // Přidat třídu pro indikaci načítání
@@ -441,9 +461,7 @@ const AlzaPriceTracker = {
 
   // syncWatched = false: položky na stránce nemusí patřit seznamu listId (loadList) – hlídaný seznam nepřepisovat
   async reloadPrices(listId, { syncWatched = true } = {}) {
-    this.state.saveBlocked = null;
-    this.state.saveBlockedElement?.remove();
-    this.state.saveBlockedElement = null;
+    this.unblockSaving();
 
     const items = document.querySelectorAll(this.selectors.listItem);
 
@@ -548,17 +566,20 @@ const AlzaPriceTracker = {
     return result;
   },
 
-  // Pozastavení ukládání do dalšího načtení seznamu (nepřihlášen, ceny bez DPH…) s upozorněním na stránce
-  blockSaving(reasonKey) {
-    if (this.state.saveBlocked) return;
-    this.state.saveBlocked = reasonKey;
-    console.warn("Ukládání cen pozastaveno:", reasonKey);
-
-    const warning = AlzaIcons.prepend(this.createEl("div", "alza-price-tracker-notification alza-price-tracker-notification--warning", this.translate(reasonKey)), "warning", { tone: true });
-    warning.title = this.translate("close");
-    warning.addEventListener("click", () => warning.remove());
-    document.body.appendChild(warning);
-    this.state.saveBlockedElement = warning;
+  // Stránka produktu v režimu bez DPH (volba v účtu Alzy) → ceny s DPH z API Alzy (AlzaCore.fetchGrossPrices; mění
+  // page). Povedlo se: problém zmizí a ceny se uloží jako vždy s DPH. Nepovedlo se u domény, kde to umíme (jen
+  // tento produkt nesedí nebo API neodpovědělo): produkt se přeskočí bez pozastavení celého seznamu. SK a HU
+  // (zatím neověřené) zůstávají u pozastavení s upozorněním na volbu bez DPH
+  async applyGrossPrices(page) {
+    const domainKey = this.getAlzaDomain();
+    if (!AlzaCore.grossPriceApi[domainKey]) return;
+    const gross = await AlzaCore.fetchGrossPrices({ ...page.grossSource, prices: page.prices, conditions: page.conditions, quantityTiers: page.quantityTiers }, domainKey);
+    if (!gross) {
+      page.saveProblem = "grossPriceFailed";
+      return;
+    }
+    Object.assign(page, gross, { saveProblem: null });
+    this.showGrossPricesNotice();
   },
 
   // Stažení stránky produktu, ceny, uložení a zobrazení. Přechodná chyba se vyhodí (opakuje ji kolo stahování)
@@ -585,10 +606,20 @@ const AlzaPriceTracker = {
       return { skipped: true };
     }
 
+    // Režim stránky (s DPH / bez DPH – volba v účtu Alzy) podle staženého detailu: zobrazení v řádcích
+    if (page.saveProblem === "notifyProblemWithoutVat") this.setNetPrices(false);
+    else if (!page.saveProblem && AlzaCore.getPriceEntries(page.prices || {}).length > 0) this.setNetPrices(true);
+    // Ceny bez DPH: ceny s DPH z API – jinak nic neukládat (rozbilo by to historii i min/max)
+    if (page.saveProblem === "notifyProblemWithoutVat") await this.applyGrossPrices(page);
     // Bez přihlášení nebo s cenami bez DPH nic neukládat – rozbilo by to historii i min/max
     page.saveProblem = await AlzaCore.resolveSaveProblem(page.saveProblem, page.vatSignMissing, page.prices, this.getAlzaDomain(), productUrl);
     if (page.saveProblem) {
-      this.blockSaving(page.saveProblem);
+      // Ceny s DPH k tomuto produktu nejdou zjistit – jen přeskočit, ostatní produkty se načtou
+      // (doplňování chybějících cen by ho jinak stahovalo znovu každých pár sekund)
+      if (page.saveProblem === "grossPriceFailed") {
+        console.warn(`AllyZap – ceny s DPH nejdou zjistit, produkt se neuloží: ${productUrl}`);
+        this.state.noPriceUrls.add(productUrl);
+      } else this.blockSaving(page.saveProblem);
       this.removeSpinnerFromItem(itemElement);
       return { skipped: true };
     }
@@ -621,6 +652,7 @@ const AlzaPriceTracker = {
     try {
       const oldPrices = await this.savePricesToStorage({ [productUrl]: AlzaCore.getPageRecordInput(page) }, listId);
       recordHistory(prices, oldPrices);
+      this.countLoadingChange(oldPrices?.[productUrl], prices); // Souhrn po načtení: zlevněno / zdraženo
       savedRecord = this.state.savedRecords.get(productUrl) || null;
       this.state.savedRecords.delete(productUrl);
     } catch (error) {
@@ -730,11 +762,92 @@ const AlzaPriceTracker = {
     setTimeout(() => this.hideLoadingNotification(), 1000);
   },
 
-  // Cena i s měnou domény ("1 299 Kč", "12,90 €") – stejné pravidlo jako služba na pozadí a popup
-  formatPrice(price) {
+  listingVatRecheckMs: 3000, // Druhý pokus poznat režim DPH z výpisu (loadVatMode) – boxy se dokreslují po načtení
+
+  // Cena i s měnou domény ("1 299 Kč", "12,90 €") – stejné pravidlo jako služba na pozadí a popup. Uložené ceny jsou
+  // s DPH; ukazuje-li Alza ceny bez DPH, i tahle bez DPH (rate = sazba produktu, viz getDisplayVatRate; false = cena
+  // ze stránky, jak je – ta už je v režimu stránky)
+  formatPrice(price, rate) {
     // bezpečnostní pojistka – pokud náhodou přijde nedefinovaná/nečíselná hodnota
     if (typeof price !== "number" || Number.isNaN(price)) return "";
-    return AlzaCore.formatPrice(price, this.getAlzaDomain());
+    return AlzaCore.formatPrice(price, this.getAlzaDomain(), this.getDisplayVatRate(rate));
+  },
+
+  // === Ceny bez DPH v zobrazení ===
+  // Volba „Zobrazovat ceny bez DPH“ v účtu Alzy: AllyZap ukládá ceny s DPH (historie se nemíchá), ukazuje je ale
+  // jako Alza – bez DPH, sazbou produktu (záznam ceny vatRate). Sazba: výslovná (rate), řádek nebo dialog, který se
+  // právě kreslí, produkt na detailu, nakonec základní sazba domény. null = ukázat, jak je (s DPH)
+  getDisplayVatRate(rate) {
+    if (!this.state.netPrices || rate === false) return null;
+    if (typeof rate === "number") return rate;
+    const context = this.state.vatRateContext ?? this.state.dialogVatRate ?? this.state.displayVatRate;
+    return typeof context === "number" ? context : (AlzaCore.domains[this.getAlzaDomain()]?.vatRate ?? null);
+  },
+
+  // Uložená cena (s DPH) v režimu zobrazení – pro porovnání s cenou, kterou ukazuje stránka nebo náš prvek
+  toDisplayPrice(price, rate) {
+    return AlzaCore.toNetPrice(price, this.getDisplayVatRate(rate));
+  },
+
+  // Rozdíl dvou uložených cen (a − b) v režimu zobrazení – z ukázaných cen (AlzaCore.formatPriceDifference)
+  formatPriceDifference(a, b, rate) {
+    return AlzaCore.formatPriceDifference(a, b, this.getAlzaDomain(), this.getDisplayVatRate(rate));
+  },
+
+  // Cena zadaná uživatelem v režimu zobrazení (cílová cena) → s DPH k uložení
+  fromDisplayPrice(value, rate) {
+    return AlzaCore.toGrossPrice(value, this.getDisplayVatRate(rate), this.getAlzaDomain());
+  },
+
+  // Vykreslení řádku jednoho produktu jeho sazbou DPH (synchronní fn – formatPrice uvnitř ji použije)
+  withVatRate(rate, fn) {
+    const previous = this.state.vatRateContext;
+    this.state.vatRateContext = Number.isInteger(rate) ? rate : null;
+    try {
+      return fn();
+    } finally {
+      this.state.vatRateContext = previous;
+    }
+  },
+
+  // Cena ze stránky (košík) v režimu stránky → s DPH jako uložené ceny a historie (sazba produktu ze záznamu)
+  pageToGrossPrice(value, record) {
+    if (!this.state.netPrices || !(value > 0)) return value;
+    return AlzaCore.toGrossPrice(value, AlzaCore.getRecordVatRate(record) ?? AlzaCore.domains[this.getAlzaDomain()]?.vatRate, this.getAlzaDomain());
+  },
+
+  // Režim zobrazení při startu: detail podle druhé ceny, výpis (kategorie, hledání) podle patiček boxů („s DPH 1 234,-“),
+  // jinak podle posledního ověření DPH na doméně (nákupní seznam znak DPH nemá – zpřesní ho stažené detaily,
+  // setNetPrices). Zjištěný režim se uloží – popup, nastavení a notifikace se jím řídí, přepnutí volby v účtu Alzy
+  // se tak pozná na kterékoli stránce s cenami
+  async loadVatMode(isProductPage) {
+    const domainKey = this.getAlzaDomain();
+    const withVat = isProductPage ? AlzaCore.getVatState(document) : AlzaCore.getListingVatState(document);
+    if (withVat !== null) {
+      this.state.netPrices = withVat === false;
+      AlzaCore.recordVatCheck(domainKey, withVat).catch((error) => console.error("AllyZap – ověření DPH:", error));
+      return;
+    }
+    // Výpis se ještě dokresluje – ještě jednou po chvíli (setNetPrices režim uloží a řádky případně překreslí)
+    if (!isProductPage) setTimeout(() => this.setNetPrices(AlzaCore.getListingVatState(document)), this.listingVatRecheckMs);
+    const key = AlzaCore.storageKeys.vatCheck;
+    const { [key]: checks } = await chrome.storage.local.get(key);
+    this.state.netPrices = checks?.[domainKey]?.withVat === false;
+  },
+
+  // Stažený detail v seznamu ukázal režim stránky (withVat) – změnil-li se, uložit a ceny v řádcích překreslit
+  setNetPrices(withVat) {
+    if (typeof withVat !== "boolean") return;
+    AlzaCore.recordVatCheck(this.getAlzaDomain(), withVat).catch((error) => console.error("AllyZap – ověření DPH:", error));
+    if (this.state.netPrices === !withVat) return;
+    this.state.netPrices = !withVat;
+    document.querySelectorAll(this.selectors.listItem).forEach((item) => {
+      const url = item.querySelector(this.selectors.productLink)?.href;
+      const record = url && this.state.priceRecords.get(this.getProductKey(url));
+      if (record && !this.state.inFlightItems.has(item) && AlzaCore.getPriceEntries(record).length > 0) {
+        this.displayAllPrices(item, null, record, url).catch((error) => console.error("Error displaying prices:", error));
+      }
+    });
   },
 
   // Čtení přímo; zápisy přes AlzaStore (jediný zapisovatel – služba na pozadí, souběžné záložky se nepřepíšou)
@@ -796,7 +909,7 @@ const AlzaPriceTracker = {
       if (!container || !data || !container.querySelector(".alza-price-tracker-price")) return;
       const quantity = String(parseInt(item.querySelector(this.selectors.quantityInput)?.value, 10) || 1);
       if (container.dataset.alzaPriceTrackerQuantity === quantity) return;
-      this.showQuantityTotal(item, container, data.priceMap, data.quantityTiers);
+      this.withVatRate(data.vatRate, () => this.showQuantityTotal(item, container, data.priceMap, data.quantityTiers));
       this.scheduleAvailabilityText();
     });
 
@@ -826,11 +939,9 @@ const AlzaPriceTracker = {
     priceElement.dataset.priceType = priceObj.type; // Podle typu se označí podezřelá cena (markSuspiciousPrices)
     if (priceObj.code) priceElement.dataset.code = priceObj.code; // Slevový kód – karta při najetí myší (price-card.js)
     // Cashback: stránka akce – karta při najetí myší ukáže konec nákupu a lhůtu registrace (price-card.js)
+    // Adresa a název akce v paměti rozšíření (state.cashbackLinks), ne v atributech – ty by skript stránky mohl přepsat
     const cashbackTerms = priceObj.type === "cashback" ? AlzaCore.resolveCashbackTerms(priceObj.terms, this.getAlzaDomain()) : null;
-    if (cashbackTerms) {
-      priceElement.dataset.cashbackTerms = cashbackTerms;
-      if (priceObj.title) priceElement.dataset.cashbackTitle = priceObj.title;
-    }
+    if (cashbackTerms) this.state.cashbackLinks.set(priceElement, { url: cashbackTerms, title: priceObj.title || null });
 
     // Přeškrtnutá běžná cena (třída original) jen, když jde zaplatit míň (AlzaCore.isOriginalSuperseded)
     if (priceObj.type === "original" && strikeOriginal) {
@@ -871,104 +982,110 @@ const AlzaPriceTracker = {
       const productData = knownProductData || this.state.priceRecords.get(this.getProductKey(productId)) || (await this.getPriceRecord(productId));
 
       if (!productData) return;
-
-      // Use the prices parameter if provided (for fresh fetches), otherwise use stored prices
-      const formattedPrices = prices && prices.length > 0 ? prices : AlzaCore.getPriceEntries(productData);
-
-      // Běžná cena přeškrtnutá jen, když jde zaplatit míň – u samotného cashbacku / výkupu dál platí
-      const strikeOriginal = AlzaCore.isOriginalSuperseded(Object.fromEntries(formattedPrices.map(({ type, price }) => [type, price])));
-
-      // Render all prices (ascending), remember the last (highest) element
-      let lastSpanEl = null;
-      formattedPrices.forEach((priceObj, index) => {
-        const isLast = index === formattedPrices.length - 1;
-        const priceElement = this.createPriceDisplayElement(priceObj, strikeOriginal);
-        priceContainer.appendChild(priceElement);
-
-        // keep discount deltas on each price
-        this.addTooltip(priceElement, priceObj.price, formattedPrices);
-
-        if (isLast) lastSpanEl = priceElement;
-      });
-
-      // Choose the HIGHEST price element for Min/Max: prefer "original", else the last rendered span
-      const originalEl = priceContainer.querySelector(".alza-price-tracker-price-original");
-      const highestEl = originalEl || lastSpanEl;
-
-      // Attach Min/Max only to the highest price so we don't overwrite discount tooltips on lower prices
-      const min = productData.minPrice;
-      const max = productData.maxPrice;
-
-      if (highestEl && min && typeof min.value === "number" && max && typeof max.value === "number") {
-        highestEl.title = this.formatMinMaxText(min, max, " / ");
-      }
-
-      // Název typu ceny na první řádek tooltipu (Benefit, Slevový kód, Black Friday…) – až po zápisech výše,
-      // které title přepisují; řádek s historií přidá pozdější attachHistoryTrigger na konec
-      priceContainer.querySelectorAll(".alza-price-tracker-price").forEach((element, index) => {
-        const key = `type_${formattedPrices[index]?.type}`;
-        const label = this.translate(key);
-        if (label && label !== key) this.appendTitle(element, label, { first: true });
-      });
-
-      // Cena za kus u každé ceny – Alza ji počítá jen z jedné z nich (bez AlzaPlus+ a slevových kódů)
-      const packCount = this.getStoredPackCount(productData);
-      if (packCount) {
-        priceContainer.querySelectorAll(".alza-price-tracker-price").forEach((element, index) => {
-          const unitText = this.translate("unitPriceTooltip", this.formatUnitPrice(formattedPrices[index].price / packCount), packCount);
-          this.appendTitle(element, unitText);
-        });
-      }
-
-      // Množstevní slevy v tooltipu nejnižší ceny – na detailu je Alza ukáže až po rozkliknutí
-      const quantityTiers = AlzaCore.getQuantityTiers(productData);
-      const lowestElement = priceContainer.querySelector(".alza-price-tracker-price");
-      if (quantityTiers && lowestElement) {
-        const tiersText = this.translate("quantityTiers", this.formatQuantityTiers(quantityTiers));
-        this.appendTitle(lowestElement, tiersText);
-      }
-
-      // Stejný produkt v jiném stavu (rozbalený, zánovní) levněji
-      // Proti nejnižší ceně, kterou zaplatíte (i s AlzaPlus+ a benefitem) – jinak by „levnější“ stav často nebyl levnější.
-      // Bez cashbacku a výkupu: ty se vrací až po nákupu a rozbalený kus je může mít také
-      const ownLowest = AlzaCore.getPlausiblePayNowPrice(Object.fromEntries(formattedPrices.map(({ type, price }) => [type, price])));
-      const cheaperConditions = AlzaCore.getCheaperConditions(productData.conditions, ownLowest);
-      if (cheaperConditions.length > 0 && lowestElement) {
-        const conditionsText = this.getCheaperConditionsText(cheaperConditions);
-        this.appendTitle(lowestElement, conditionsText);
-      }
-
-      // Klik na kteroukoli cenu otevře historii (stejně jako klik na dostupnost)
-      const productInfo = this.getProductInfo(itemElement);
-      priceContainer.querySelectorAll(".alza-price-tracker-price").forEach((element) =>
-        this.attachHistoryTrigger(element, productInfo, productData)
-      );
-
-      const priceMap = Object.fromEntries(formattedPrices.map(({ type, price }) => [type, price]));
-      const { oldLowestPrice: oldLowest, newLowestPrice: newLowest } = productData;
-      this.state.itemData.set(itemElement, {
-        url: productId,
-        priceMap,
-        change: typeof oldLowest === "number" && typeof newLowest === "number" ? newLowest - oldLowest : 0,
-        packCount,
-        quantityTiers,
-        cheaperConditions,
-        discountCode: formattedPrices.find(({ type }) => type === "discount")?.code || null, // Vložení do košíku s kódem
-      });
-      this.updateWatchMarker(itemElement);
-      this.updateTargetMarker(itemElement);
-      this.scheduleListToolbar();
-      this.updatePriceInsights(itemElement, productId, priceMap).catch((error) =>
-        console.error(`Error evaluating price history for ${productId}:`, error)
-      );
-
-      this.evaluatePriceChange(itemElement, oldLowest || null, newLowest || null);
-      this.showQuantityTotal(itemElement, priceContainer, priceMap, quantityTiers);
-
-      this.scheduleAvailabilityText();
+      // Sazbou DPH produktu (ceny bez DPH – volba v účtu Alzy)
+      this.withVatRate(AlzaCore.getRecordVatRate(productData), () => this.renderItemPrices(itemElement, priceContainer, prices, productData, productId));
     } catch (error) {
       console.error("Error displaying prices:", error);
     }
+  },
+
+  // Ceny řádku seznamu (displayAllPrices) – v režimu bez DPH už se sazbou produktu (withVatRate)
+  renderItemPrices(itemElement, priceContainer, prices, productData, productId) {
+    // Use the prices parameter if provided (for fresh fetches), otherwise use stored prices
+    const formattedPrices = prices && prices.length > 0 ? prices : AlzaCore.getPriceEntries(productData);
+
+    // Běžná cena přeškrtnutá jen, když jde zaplatit míň – u samotného cashbacku / výkupu dál platí
+    const strikeOriginal = AlzaCore.isOriginalSuperseded(Object.fromEntries(formattedPrices.map(({ type, price }) => [type, price])));
+
+    // Render all prices (ascending), remember the last (highest) element
+    let lastSpanEl = null;
+    formattedPrices.forEach((priceObj, index) => {
+      const isLast = index === formattedPrices.length - 1;
+      const priceElement = this.createPriceDisplayElement(priceObj, strikeOriginal);
+      priceContainer.appendChild(priceElement);
+
+      // keep discount deltas on each price
+      this.addTooltip(priceElement, priceObj.price, formattedPrices);
+
+      if (isLast) lastSpanEl = priceElement;
+    });
+
+    // Choose the HIGHEST price element for Min/Max: prefer "original", else the last rendered span
+    const originalEl = priceContainer.querySelector(".alza-price-tracker-price-original");
+    const highestEl = originalEl || lastSpanEl;
+
+    // Attach Min/Max only to the highest price so we don't overwrite discount tooltips on lower prices
+    const min = productData.minPrice;
+    const max = productData.maxPrice;
+
+    if (highestEl && min && typeof min.value === "number" && max && typeof max.value === "number") {
+      highestEl.title = this.formatMinMaxText(min, max, " / ");
+    }
+
+    // Název typu ceny na první řádek tooltipu (Benefit, Slevový kód, Black Friday…) – až po zápisech výše,
+    // které title přepisují; řádek s historií přidá pozdější attachHistoryTrigger na konec
+    priceContainer.querySelectorAll(".alza-price-tracker-price").forEach((element, index) => {
+      const key = `type_${formattedPrices[index]?.type}`;
+      const label = this.translate(key);
+      if (label && label !== key) this.appendTitle(element, label, { first: true });
+    });
+
+    // Cena za kus u každé ceny – Alza ji počítá jen z jedné z nich (bez AlzaPlus+ a slevových kódů)
+    const packCount = this.getStoredPackCount(productData);
+    if (packCount) {
+      priceContainer.querySelectorAll(".alza-price-tracker-price").forEach((element, index) => {
+        const unitText = this.translate("unitPriceTooltip", this.formatUnitPrice(this.toDisplayPrice(formattedPrices[index].price) / packCount), packCount);
+        this.appendTitle(element, unitText);
+      });
+    }
+
+    // Množstevní slevy v tooltipu nejnižší ceny – na detailu je Alza ukáže až po rozkliknutí
+    const quantityTiers = AlzaCore.getQuantityTiers(productData);
+    const lowestElement = priceContainer.querySelector(".alza-price-tracker-price");
+    if (quantityTiers && lowestElement) {
+      const tiersText = this.translate("quantityTiers", this.formatQuantityTiers(quantityTiers));
+      this.appendTitle(lowestElement, tiersText);
+    }
+
+    // Stejný produkt v jiném stavu (rozbalený, zánovní) levněji
+    // Proti nejnižší ceně, kterou zaplatíte (i s AlzaPlus+ a benefitem) – jinak by „levnější“ stav často nebyl levnější.
+    // Bez cashbacku a výkupu: ty se vrací až po nákupu a rozbalený kus je může mít také
+    const ownLowest = AlzaCore.getPlausiblePayNowPrice(Object.fromEntries(formattedPrices.map(({ type, price }) => [type, price])));
+    const cheaperConditions = AlzaCore.getCheaperConditions(productData.conditions, ownLowest);
+    if (cheaperConditions.length > 0 && lowestElement) {
+      const conditionsText = this.getCheaperConditionsText(cheaperConditions);
+      this.appendTitle(lowestElement, conditionsText);
+    }
+
+    // Klik na kteroukoli cenu otevře historii (stejně jako klik na dostupnost)
+    const productInfo = this.getProductInfo(itemElement);
+    priceContainer.querySelectorAll(".alza-price-tracker-price").forEach((element) =>
+      this.attachHistoryTrigger(element, productInfo, productData)
+    );
+
+    const priceMap = Object.fromEntries(formattedPrices.map(({ type, price }) => [type, price]));
+    const { oldLowestPrice: oldLowest, newLowestPrice: newLowest } = productData;
+    this.state.itemData.set(itemElement, {
+      url: productId,
+      priceMap,
+      change: typeof oldLowest === "number" && typeof newLowest === "number" ? newLowest - oldLowest : 0,
+      packCount,
+      quantityTiers,
+      cheaperConditions,
+      vatRate: AlzaCore.getRecordVatRate(productData), // Sazba DPH produktu – zobrazení bez DPH (withItemVatRate)
+      discountCode: formattedPrices.find(({ type }) => type === "discount")?.code || null, // Vložení do košíku s kódem
+    });
+    this.updateWatchMarker(itemElement);
+    this.updateTargetMarker(itemElement);
+    this.scheduleListToolbar();
+    this.updatePriceInsights(itemElement, productId, priceMap).catch((error) =>
+      console.error(`Error evaluating price history for ${productId}:`, error)
+    );
+
+    this.evaluatePriceChange(itemElement, oldLowest || null, newLowest || null);
+    this.showQuantityTotal(itemElement, priceContainer, priceMap, quantityTiers);
+
+    this.scheduleAvailabilityText();
   },
 
   // Více kusů: ceny zůstávají za kus, vlevo od nich (v prázdném místě řádku, mimo tok – nic neposune) sloupec
@@ -1002,12 +1119,13 @@ const AlzaPriceTracker = {
       Object.assign(quantityPrice.dataset, {
         tiers: JSON.stringify(quantityTiers),
         count: String(quantity),
+        ...(Number.isInteger(this.state.vatRateContext) && { vatRate: String(this.state.vatRateContext) }), // Karta stupňů (price-card.js)
         saving: this.translate("quantityTierSaving", quantity, unit, this.formatPrice((payNow - unitPrice) * quantity)),
       });
       priceContainer.prepend(quantityPrice);
       // Dražší ceny přeškrtnout – při tomto počtu kusů neplatí
       priceContainer.querySelectorAll(".alza-price-tracker-price").forEach((element) => {
-        if (AlzaCore.parsePositivePrice(element.textContent) > unitPrice) element.classList.add("alza-price-tracker-price--quantity-struck");
+        if (AlzaCore.parsePositivePrice(element.textContent) > AlzaCore.roundShownPrice(this.toDisplayPrice(unitPrice), this.getAlzaDomain())) element.classList.add("alza-price-tracker-price--quantity-struck");
       });
     }
     // Skrytý, dokud fitQuantityTotals nezměří, že se vejde (jinak by krátce problikl)
@@ -1149,7 +1267,7 @@ const AlzaPriceTracker = {
 
   // "Sníženo/Zvýšeno z: 62 484 Kč (-2 506 Kč / -4 %)"
   getPriceChangeText(oldPrice, newPrice) {
-    const difference = this.formatPrice(Math.abs(newPrice - oldPrice));
+    const difference = newPrice < oldPrice ? this.formatPriceDifference(oldPrice, newPrice) : this.formatPriceDifference(newPrice, oldPrice);
     // Pod 1 % s desetinným místem jako v notifikacích ("-0,3 %" místo "-0 %")
     const percentChange = AlzaCore.formatPercent(Math.abs(((newPrice - oldPrice) / oldPrice) * 100), this.getAlzaDomain());
     return this.translate(newPrice < oldPrice ? "decreasedBy" : "increasedBy", this.formatPrice(oldPrice), difference, percentChange);
@@ -1169,7 +1287,7 @@ const AlzaPriceTracker = {
   getDiscountText(nextPrice, currentPrice) {
     const discountAmount = nextPrice - currentPrice;
     const discountPercent = AlzaCore.formatPercent((discountAmount / nextPrice) * 100, this.getAlzaDomain());
-    return `-${this.formatPrice(discountAmount)} (-${discountPercent} %)`;
+    return `-${this.formatPriceDifference(nextPrice, currentPrice)} (-${discountPercent} %)`;
   },
 
   addTooltip(priceElement, currentPrice, allPrices) {

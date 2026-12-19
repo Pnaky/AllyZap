@@ -146,6 +146,21 @@ test("č. 19 – počet změn: jen záznamy s jinou cenou nebo dostupností než
   assert.equal(AlzaCore.countHistoryChanges([entry(1, { original: 100 }, null), entry(2, { original: 100 }, "in")]), 1, "i zjištěná dostupnost je změna stavu");
 });
 
+test("Dialog historie se po aktualizaci rozšíření (osiřelá stránka) neotevře – místo prázdné historie upozornění s obnovením", async () => {
+  const { tracker, chrome } = loadContent({ files: ["src/content/insights.js", "src/content/targets.js", "src/content/history.js", "src/content/notices.js"] });
+  let opened = 0;
+  let updateNotices = 0;
+  tracker.renderHistoryDialog = async () => opened++;
+  tracker.showUpdateNotice = () => updateNotices++;
+  const product = { url: "https://www.alza.cz/aeg-9000-absolutecare-lfr95967uc-blackedition-d7763366.htm", name: "AEG", image: null };
+  delete chrome.runtime.id; // Kontext zneplatněný – chrome.runtime.id chybí
+  await tracker.openHistoryDialog(product, { original: 20637 });
+  assert.deepEqual([opened, updateNotices], [0, 1]);
+  chrome.runtime.id = "test";
+  await tracker.openHistoryDialog(product, { original: 20637 });
+  assert.deepEqual([opened, updateNotices], [1, 1]);
+});
+
 test("č. 19 – dialog historie: dlaždice „Sledováno od“ ukazuje počet skutečných změn", () => {
   const { tracker } = loadContent({ files: ["src/content/insights.js", "src/content/targets.js", "src/content/history.js"] });
   const start = Date.now() - 40 * DAY;

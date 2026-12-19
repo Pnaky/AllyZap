@@ -26,6 +26,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var openedByUser = false
     /// Okno odložené po spuštění (než se ukáže, může přijít signál kliknutí z rozšíření)
     private var pendingWindow: DispatchWorkItem?
+    /// Signál kliknutí (AlzaShared.clickedSignal) může přes DistributedNotificationCenter poslat kterýkoli proces –
+    /// je bez dat a odesílatele nejde ověřit. Přijme se proto jen tehdy, když ho provází skutečné kliknutí: hned po
+    /// spuštění (okno ještě čeká, pendingWindow) nebo do clickSignalWindow od chvíle, kdy macOS kvůli kliknutí přepnul
+    /// na aplikaci (signál může přijít před přepnutím i po něm; rozšíření ho posílá 4× během 1,5 s). Jindy se ignoruje,
+    /// takže cizí proces aplikaci neschová, když s ní uživatel pracuje
+    private static let clickSignalWindow: TimeInterval = 3
+    private var activatedAt: Date?
+    private var clickSignalAt: Date?
+    private var clickHandledAt: Date?
 
     init(arguments: [String]) {
         self.arguments = arguments
@@ -44,12 +53,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// okno neukazovat. Spuštěná jen kvůli tomu skončí, jinak uhne do pozadí, ať je vepředu Safari
     private func notificationClickedInExtension() {
         appLog.notice("Click signal from extension, window pending: \(self.pendingWindow != nil, privacy: .public)")
+        let now = Date()
+        let recent = { (date: Date?) in date.map { now.timeIntervalSince($0) < Self.clickSignalWindow } ?? false }
         if let pending = pendingWindow {
             pending.cancel()
             pendingWindow = nil
             quitTimer?.invalidate()
             quitTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { _ in NSApp.terminate(nil) }
+        } else if recent(clickHandledAt) {
+            // Opakovaný signál téhož kliknutí – už vyřízeno
         } else if NSApp.isActive {
+            if recent(activatedAt) {
+                clickHandledAt = now
+                NSApp.hide(nil)
+            } else {
+                appLog.notice("Click signal ignored – app was not just activated")
+            }
+        } else {
+            // Přepnutí na aplikaci teprve přijde (applicationDidBecomeActive)
+            clickSignalAt = now
+        }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        let now = Date()
+        activatedAt = now
+        if let signal = clickSignalAt, now.timeIntervalSince(signal) < Self.clickSignalWindow, pendingWindow == nil {
+            clickSignalAt = nil
+            clickHandledAt = now
             NSApp.hide(nil)
         }
     }
@@ -108,7 +139,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if mainWindow == nil { mainWindow = MainWindowController() }
         mainWindow?.showWindow(nil)
         mainWindow?.window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        // activate(ignoringOtherApps:) je od macOS 14 zastaralé (aplikace se dopředu dostane jen se souhlasem systému)
+        if #available(macOS 14, *) {
+            NSApp.activate()
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 
     // MARK: - Notifikace

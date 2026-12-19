@@ -95,13 +95,11 @@ const AlzaBrowsing = {
     const link = item.querySelector(this.selectors.name);
     const href = link?.getAttribute("href");
     if (!href) return null;
-    // Bez sledovacích parametrů; skupina variant má číslo produktu jen v ?dq= ("…-100w?dq=63364")
-    const url = new URL(href, window.location.origin);
-    const variant = url.searchParams.get("dq");
-    url.search = variant ? `?dq=${variant}` : "";
-    url.hash = "";
-    const id = AlzaCore.getProductId(url.pathname + url.search);
-    if (!AlzaCore.isAlzaUrl(url.href) || !id) return null;
+    // Bez sledovacích parametrů; skupina variant má číslo produktu jen v ?dq= ("…-100w?dq=63364"). Nečitelný odkaz
+    // nebo odkaz mimo Alzu → null (AlzaCore.getTileProductUrl)
+    const tile = AlzaCore.getTileProductUrl(href, window.location.origin);
+    if (!tile) return null;
+    const id = AlzaCore.getProductId(tile.url);
     // Produkt otevřeného detailu zapisuje content.js (přesnější ceny) – dva zápisy do jedné historie by se přepsaly
     if (id === AlzaCore.getProductId(window.location.pathname + window.location.search)) return null;
 
@@ -109,12 +107,13 @@ const AlzaBrowsing = {
     if (AlzaCore.hasListingQuantityDiscount(item)) return null;
     const prices = AlzaCore.extractPricesFromListingItem(item);
     if (AlzaCore.getPriceEntries(prices).length === 0) return null; // Box bez ceny (reklama, nedostupné bez ceny)
-    const image = item.querySelector(this.selectors.image)?.getAttribute("src");
     const availability = item.querySelector(this.selectors.availability)?.textContent.replace(/\s+/g, " ").trim();
+    // Název zkrácený, obrázek i zapsaný relativně nebo bez protokolu – jen z CDN Alzy (AlzaCore.sanitizeProductRef)
+    const { name, image } = AlzaCore.sanitizeProductRef({ name: link.textContent, image: item.querySelector(this.selectors.image)?.getAttribute("src") }, window.location.href);
     return {
-      url: url.href,
-      name: link.textContent.replace(/\s+/g, " ").trim() || null,
-      image: AlzaCore.isAlzaImageUrl(image) ? image : null,
+      url: tile.url,
+      name: name || null,
+      image,
       prices,
       availability: availability ? AlzaCore.classifyAvailability(availability, this.state.lang) : null,
     };
@@ -122,10 +121,11 @@ const AlzaBrowsing = {
 
   // Detail produktu (content.js) – jen do přehledu procházených produktů, historii zapisuje sám. Volba
   // saveBrowsing už je ověřená tam (init tady ještě nemusí mít nastavení načtené)
-  rememberProduct({ url, name, image }) {
-    if (!this.state.domainKey || !AlzaCore.isAlzaUrl(url)) return;
+  rememberProduct(product) {
+    const { url, name, image } = AlzaCore.sanitizeProductRef(product, window.location.href);
+    if (!this.state.domainKey || !url) return;
     const key = AlzaCore.getProductKey(this.state.domainKey, url);
-    this.state.pending.set(key, { url, name, image: AlzaCore.isAlzaImageUrl(image) ? image : null, prices: null, availability: null, opened: true });
+    this.state.pending.set(key, { url, name: name || null, image, prices: null, availability: null, opened: true });
     this.scheduleFlush();
   },
 
@@ -169,7 +169,9 @@ const AlzaBrowsing = {
     const pairs = priced.map((product) => ({ prices: AlzaCore.toPriceMap(product.prices), entries: histories.get(product) }));
     const fromPrices = AlzaCore.getVatFromKnownPrices(pairs, domainKey);
     if (fromPrices !== null) {
-      await AlzaCore.recordVatCheck(domainKey, fromPrices);
+      // Uložit jen potvrzení cen s DPH: „bez DPH“ z porovnání je jen odhad (zlevnění o sazbu DPH vypadá stejně) a uložené
+      // by platilo i pro popup a notifikace – jako background.js u kontroly na pozadí
+      if (fromPrices) await AlzaCore.recordVatCheck(domainKey, true);
       return fromPrices;
     }
     return AlzaCore.getRecentVatCheck(vatChecks, domainKey) === true;

@@ -48,7 +48,7 @@ Object.assign(AlzaPriceTracker, {
         this.formatPrice(current),
         this.formatPrice(warning.value),
         this.formatDate(warning.at),
-        this.formatPrice(current - warning.value)
+        this.formatPriceDifference(current, warning.value)
       );
       // Věta končí tečkou – „údaj za X dní“ za ni bez tečky navíc: „… levněji) · údaj za 5 dní“
       if (!warning.complete) text = `${text.replace(/\.$/, "")} · ${this.translate("discountPartial", this.formatDays(Math.max(1, warning.days)))}`;
@@ -66,7 +66,7 @@ Object.assign(AlzaPriceTracker, {
   getCheaperConditionsText(cheaper) {
     const conditionKey = (condition) => `condition${condition[0].toUpperCase()}${condition.slice(1)}`;
     const items = cheaper.map(({ condition, price, diff }) =>
-      this.translate("cheaperConditionItem", this.translate(conditionKey(condition)), this.formatPrice(price), this.formatPrice(diff))
+      this.translate("cheaperConditionItem", this.translate(conditionKey(condition)), this.formatPrice(price), this.formatPriceDifference(price + diff, price))
     );
     return this.translate("cheaperConditions", items.join(" · "));
   },
@@ -122,6 +122,11 @@ Object.assign(AlzaPriceTracker, {
     priceContainer.querySelectorAll(".alza-price-tracker-verdict-marker").forEach((marker) => marker.remove());
     // Šipky posouvají sloupec se součtem více kusů – po vykreslení znovu změřit, jestli se vejde
     this.scheduleFrame("fitQuantityTotals", () => this.fitQuantityTotals());
+    this.withVatRate(data.vatRate, () => this.renderVerdictMarker(itemElement, data, priceContainer));
+  },
+
+  // Značka hodnocení řádku (updateVerdictMarker) – už se sazbou DPH produktu
+  renderVerdictMarker(itemElement, data, priceContainer) {
     const cycleText = data.saleCycle ? this.getSaleCycleText(data.saleCycle, data.verdict?.days || 0) : null;
     const cycleLines = cycleText ? [cycleText.summary, cycleText.advice].filter(Boolean) : [];
 
@@ -144,9 +149,10 @@ Object.assign(AlzaPriceTracker, {
     this.getPriceIndicators(priceContainer).appendChild(marker);
   },
 
-  // Podezřelá sleva, přeškrtnutá cena a obvyklá cena z historie položky – pro filtry, řazení a šipku u ceny
+  // Podezřelá sleva, přeškrtnutá cena a obvyklá cena z historie položky – pro filtry, řazení a šipku u ceny. Historie
+  // z mezipaměti; řádky vykreslené najednou ji čtou jedním čtením storage (getDisplayHistories)
   async updatePriceInsights(itemElement, productUrl, priceMap) {
-    const entries = await this.getDisplayHistory(productUrl);
+    const entries = (await this.getDisplayHistories([productUrl])).get(productUrl) || [];
     // Položka se mezitím mohla překreslit s jiným produktem nebo cenami
     const data = this.getItemData(itemElement);
     if (data?.priceMap !== priceMap) return;
@@ -158,7 +164,7 @@ Object.assign(AlzaPriceTracker, {
     data.saleCycle = AlzaCore.getSaleCycle(entries, AlzaCore.getPlausiblePayNowPrice(priceMap));
     this.updateVerdictMarker(itemElement);
     const priceContainer = itemElement.querySelector(this.selectors.priceContainer);
-    if (priceContainer) this.markSuspiciousPrices(priceContainer, AlzaCore.getSuspiciousPrices(entries, priceMap));
+    if (priceContainer) this.withVatRate(data.vatRate, () => this.markSuspiciousPrices(priceContainer, AlzaCore.getSuspiciousPrices(entries, priceMap)));
     this.scheduleListToolbar();
   },
 

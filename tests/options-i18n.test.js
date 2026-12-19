@@ -20,7 +20,7 @@ const TEXTS = vm.runInContext("OPTIONS_TEXTS", context);
 const html = read("src/options/options.html");
 // Skripty stránky, které berou texty přes t("…") – options.js, záložky Moje nákupy (options-owned.js), Kódy a
 // poukazy (options-vouchers.js) a Skryté ve výpisech (options-hidden.js)
-const script = ["src/options/options.js", "src/options/options-owned.js", "src/options/options-vouchers.js", "src/options/options-hidden.js"].map(read).join("\n");
+const script = ["src/options/options.js", "src/options/options-owned.js", "src/options/options-vouchers.js", "src/options/options-hidden.js", "src/options/options-extra.js", "src/options/options-invoices.js"].map(read).join("\n");
 
 const placeholders = (text) => [...new Set(text.match(/\{\d+\}/g) || [])].sort();
 const normalize = (text) => text.replace(/\s+/g, " ").trim();

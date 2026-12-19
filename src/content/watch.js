@@ -9,11 +9,14 @@ Object.assign(AlzaPriceTracker, {
     return `${this.getAlzaDomain()}|${listId}`;
   },
 
+  // Položky otevřeného seznamu pro hlídaný seznam: { adresa: { name, image } } – ověřená adresa Alzy, zkrácený název
+  // a obrázek jen z CDN Alzy (AlzaCore.sanitizeProductRef; obrázek řádku může být zástupný data: nebo cizí)
   getWatchedListProducts() {
     const products = {};
     document.querySelectorAll(this.selectors.listItem).forEach((item) => {
       const product = this.getProductInfo(item);
-      if (product) products[product.url] = { name: product.name, image: product.image };
+      const ref = product && AlzaCore.sanitizeProductRef(product, window.location.href);
+      if (ref?.url) products[ref.url] = { name: ref.name, image: ref.image };
     });
     return products;
   },
@@ -34,7 +37,7 @@ Object.assign(AlzaPriceTracker, {
       domain: this.getAlzaDomain(),
       listId,
       // Název ze záložky (při přejmenování se při dalším otevření aktualizuje)
-      name: this.getSelectedListName() || existing?.name || document.title.split("|")[0].trim() || listId,
+      name: AlzaCore.clipProductName(this.getSelectedListName() || existing?.name || document.title.split("|")[0]) || listId,
       url: window.location.href,
       since: existing?.since || Date.now(),
       syncedAt: Date.now(),
@@ -126,6 +129,7 @@ Object.assign(AlzaPriceTracker, {
     this.getStorageData(storageKey)
       .then((data) => {
         this.state.watchLists = data[storageKey] || {};
+        this.state.watchVersion = (this.state.watchVersion || 0) + 1;
         this.scheduleWatchBells();
         this.updateWatchMarkers();
       })
@@ -135,6 +139,7 @@ Object.assign(AlzaPriceTracker, {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local" || !changes[storageKey]) return;
       this.state.watchLists = changes[storageKey].newValue || {};
+      this.state.watchVersion = (this.state.watchVersion || 0) + 1;
       this.scheduleWatchBells();
       this.updateWatchMarkers(); // Zvonečky u položek – hlídání otevřeného nebo jiného seznamu se změnilo
     });
@@ -229,6 +234,7 @@ Object.assign(AlzaPriceTracker, {
       if (watchProducts in values) this.state.watchProducts = values[watchProducts] || {};
       if (purchases in values) this.state.purchases = values[purchases] || {};
       if (settings in values) this.state.watchPurchases = { ...AlzaCore.defaultSettings, ...values[settings] }.watchPurchases !== false;
+      this.state.watchVersion = (this.state.watchVersion || 0) + 1;
     };
     chrome.storage.local
       .get([watchProducts, purchases, settings])
@@ -262,12 +268,23 @@ Object.assign(AlzaPriceTracker, {
   },
 
   // Řádky, které zvoneček nemají: React řádek vykreslil znovu a ceny se k němu nekreslí (neprodávaný produkt) –
-  // zvoneček by mu jinak doplnila až další změna hlídání. Řádky se zvonečkem nechává být (volá se po každé změně stránky)
+  // zvoneček by mu jinak doplnila až další změna hlídání. Řádky se zvonečkem nechává být (volá se po každé změně
+  // stránky – i po změně třídy body při rolování). Řádek, který podle stejného stavu hlídání zvoneček mít nemá
+  // (nehlídaný produkt v hlídaném seznamu), se znovu nepočítá (state.watchMarkerRows)
   addMissingWatchMarkers() {
     if (!this.state.itemWatchReady) return;
     document.querySelectorAll(this.selectors.listItem).forEach((item) => {
-      if (!item.querySelector(".alza-price-tracker-watch-marker")) this.updateWatchMarker(item);
+      if (item.querySelector(".alza-price-tracker-watch-marker")) return;
+      const known = this.state.watchMarkerRows?.get(item);
+      if (known && !known.marker && known.signature === this.getWatchMarkerSignature(item)) return;
+      this.updateWatchMarker(item);
     });
+  },
+
+  // Produkt v řádku a stav hlídání, podle kterého se zvoneček kreslil (watchVersion se zvýší po každé změně hlídání)
+  getWatchMarkerSignature(itemElement) {
+    const url = itemElement.querySelector(this.selectors.productLink)?.href || "";
+    return `${url}|${this.state.listId}|${this.state.watchVersion || 0}`;
   },
 
   // Hlídání produktu v řádku podle dnešního stavu: { url, reasons, listWatched, action, hint } (AlzaCore.getWatchReasons,
@@ -301,7 +318,9 @@ Object.assign(AlzaPriceTracker, {
 
     const { reasons, listWatched, action, hint } = watch;
     // Hlídaný otevřený seznam už produkt hlídá – nabízet „Hlídat“ by bylo matoucí
-    if (!reasons.watched && listWatched) return;
+    const marked = reasons.watched || !listWatched;
+    (this.state.watchMarkerRows ??= new WeakMap()).set(itemElement, { signature: this.getWatchMarkerSignature(itemElement), marker: marked });
+    if (!marked) return;
 
     // Hlídání jen přes jiný seznam se vypíná u seznamu – klik by tu nic nezměnil (action null)
     const marker = this.createEl(action ? "button" : "span", `alza-price-tracker-watch-marker alza-price-tracker-watch-marker--${reasons.watched ? "on" : "off"}`);
@@ -369,12 +388,13 @@ Object.assign(AlzaPriceTracker, {
     const product = this.getProductInfo(itemElement);
     if (!product) return;
     const key = this.getProductKey(product.url);
-    const image = AlzaCore.isAlzaImageUrl(product.image) ? product.image : null;
-    const name = AlzaCore.clipProductName(product.name);
+    // Záznam jako z karty produktu a z výpisu (AlzaCore.createWatchEntry – ověřená adresa, název, obrázek)
+    const entry = enabled ? AlzaCore.createWatchEntry(product, this.getAlzaDomain(), window.location.href) : null;
+    if (enabled && !entry) return;
     await AlzaStore.run({
       type: "patchMap",
       key: AlzaCore.storageKeys.watchProducts,
-      ...(enabled ? { set: { [key]: { url: product.url, domain: this.getAlzaDomain(), name, image, since: Date.now() } }, keep: ["since"] } : { remove: [key] }),
+      ...(enabled ? { set: { [key]: entry }, keep: ["since"] } : { remove: [key] }),
     });
   },
 });

@@ -33,7 +33,9 @@
 
     // Odkazy na místo ve stránce (obsah nápovědy, odkazy mezi oddíly)
     const anchors = [...document.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute("href")).filter((href) => href.length > 1);
-    const broken = anchors.filter((href) => !document.getElementById(decodeURIComponent(href.slice(1))));
+    // Kotva záložky nastavení („#s-extra“) není id prvku – stránka ji přepne na panel settings-extra (options.js applyHash)
+    const exists = (id) => document.getElementById(id) || (file === "options" && id.startsWith("s-") && document.getElementById(`settings-${id.slice(2)}`));
+    const broken = anchors.filter((href) => !exists(decodeURIComponent(href.slice(1))));
     check(`${name}: odkazy na kotvy vedou na existující místo (${anchors.length})`, broken.length === 0, broken.join(", "));
 
     // Obrázky a ikony z rozšíření

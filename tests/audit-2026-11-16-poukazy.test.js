@@ -25,7 +25,13 @@ const parse = (text) => plain(AlzaCore.parseVoucherText(text, NOW));
 // === č. 8: částky ===
 
 test("č. 8 částka: tečka před trojicí číslic jsou tisíce, „,-“, měna před částkou, nejasný zápis nic", () => {
-  const amount = (text) => plain(AlzaCore.parseVoucherAmount(text));
+  // První částka nebo procento z textu (scanVoucherAmounts – parseVoucherAmount se v kódu nepoužíval, smazán 2026-12-07)
+  const first = (text) => {
+    const [found] = AlzaCore.scanVoucherAmounts(text);
+    if (!found) return null;
+    return found.kind === "percent" ? { kind: "percent", value: found.value } : { kind: "amount", value: found.value, ...(found.domain && { domain: found.domain }) };
+  };
+  const amount = (text) => plain(first(text));
   assert.deepEqual(amount("1.500 Kč"), { kind: "amount", value: 1500, domain: "alza_cz" });
   assert.deepEqual(amount("100,- Kč"), { kind: "amount", value: 100, domain: "alza_cz" });
   assert.deepEqual(amount("1 500,- Kč"), { kind: "amount", value: 1500, domain: "alza_cz" });
@@ -38,7 +44,7 @@ test("č. 8 částka: tečka před trojicí číslic jsou tisíce, „,-“, mě
   assert.deepEqual(amount("500,-"), { kind: "amount", value: 500 }, "částka bez měny – doména se nepozná");
   assert.deepEqual(amount("sleva 7,5 %"), { kind: "percent", value: 7.5 });
   // Dřív: „1.500 Kč“ → 500, „2,000 Ft“ → nic nebo úlomek čísla
-  ["2,000 Ft", "1.5000 Kč", "100 %", "0 Kč", "objednávka 1234567890", "21.1.2027", ""].forEach((text) => assert.equal(AlzaCore.parseVoucherAmount(text), null, text));
+  ["2,000 Ft", "1.5000 Kč", "100 %", "0 Kč", "objednávka 1234567890", "21.1.2027", ""].forEach((text) => assert.equal(first(text), null, text));
 });
 
 // === č. 8: text e-mailu ===
@@ -341,7 +347,7 @@ test("č. 2 košík: klik na Vložit applied nezapíše, zapíše ho až řádek
   const box = basket.tracker.state.basketVoucherBox;
   const insert = allNodes(box).find((node) => node.tag === "button" && /-insert$/.test(node.className));
   // Tlačítko je aktivní i pod minimem objednávky – Alza poukaz odmítne; „použitý“ z toho být nesmí
-  insert.listeners.click();
+  insert.listeners.click({ isTrusted: true }); // Klik uživatele – klik skriptem stránky se nepřijme (audit 2026-12-07)
   assert.deepEqual(basket.inserted, ["9NZW83KFPE"], "celý kód jde do pole Alzy");
   assert.deepEqual(basket.runs, [], "klik do úložiště nic nezapíše");
   basket.tracker.renderBasketVouchers();
@@ -437,7 +443,7 @@ test("č. 10 košík: v bublině je kód poukazu z peněženky jen maskovaný �
   const labels = nodes.filter((node) => /-insert$/.test(node.className)).map((node) => node.attributes["aria-label"]);
   assert.deepEqual(labels, [`basketVoucherInsertLabel|${AlzaCore.formatPrice(100, "alza_cz")}|••••KFPE`, `basketVoucherInsertLabel|${AlzaCore.formatPrice(2000, "alza_cz")}|••••00XY`]);
   // Celý kód až po kliknutí
-  nodes.filter((node) => /-insert$/.test(node.className))[1].listeners.click();
+  nodes.filter((node) => /-insert$/.test(node.className))[1].listeners.click({ isTrusted: true });
   assert.deepEqual(basket.inserted, ["GIFT2000XY"]);
 });
 
@@ -609,7 +615,7 @@ test("č. 7 úprava jde zrušit a text tlačítka přežije změnu jazyka", asyn
   // Formulář poukaz nikdy nemaže – jen tlačítko Smazat v tabulce s potvrzením
   const script = read("src/options/options-vouchers.js");
   assert.equal([...script.matchAll(/remove: \[/g)].length, 1);
-  assert.match(script, /if \(confirm\(t\("voucherDeleteConfirm", voucher\.code\)\)\) AlzaStore\.run\(\{ type: "patchMap", key: VOUCHERS_KEY, remove: \[id\] \}\)/);
+  assert.match(script, /if \(await confirmDialog\(\{ title: t\("voucherDeleteTitle"\), name: voucher\.code, text: t\("voucherDeleteConfirm"\) \}\)\) AlzaStore\.run\(\{ type: "patchMap", key: VOUCHERS_KEY, remove: \[id\] \}\)/);
 });
 
 test("č. 8 nastavení: platnost v minulosti – upozornění při vložení textu, změně data i po uložení", async () => {

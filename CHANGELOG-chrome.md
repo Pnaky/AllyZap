@@ -2,6 +2,53 @@
 
 ## Nevydáno
 
+## 2026.12.20
+
+- Peněženka poukazů: z vloženého e-mailu se pozná hodnota kódu i vedle jiné slevy v textu (doporučení AlzaPlus+: „kód v hodnotě 100 Kč“ vedle „členství se slevou 20 %“)
+- AllyZap Extra se připravuje – v průvodci, nastavení (záložka AllyZap Extra, skupina Přehledy v levém menu) a přehledu roku zatím jako upoutávka „brzy“: tmavá Alza, barevné motivy a ikona na liště, měsíční souhrn, faktury za rok, rozpočet seznamu, srovnání cen a kdy koupit
+- Karta detailu: cena za kus a cena za jednotku jako poslední dlaždice (vývoj ceny pohromadě)
+- Cena za jednotku i na detailu produktu (Za 1000 mAh, TB, GB, Wh); kapacitu nebo spotřebu jde zadat ručně (klik na štítek, „+ doplnit kapacitu“, na kartě „upravit“) – i s napětím, výpis se podle ní seřadí; akumulátor-powerbanka přes napětí z popisku (issue #6)
+- Filtr v kategoriích: „Typ ceny“ – Moje sleva (Benefit, Gold…), Cenová bomba, Super cena, Zlevněno, AlzaPlus+, slevový kód, cashback; nahrazuje „Jen s kupónem“ (issue #7)
+- Super cena a Cenová bomba v kategoriích s procentem slevy („Cenová bomba -10 %“ z „Ušetříte …“)
+- Stav filtru a řazení v kategoriích stručně („Vyhovuje 2 z 24 načtených“), vysvětlení v ikonce (i); počty s mezerou (4 116)
+- Powerbanky v kategoriích: cena za 1000 mAh i u sad s powerbankou (cena za celou sadu), startovacích zdrojů, baterií 12 V v Ah (přes Wh) a u množstevní slevy jako „od …“ (issue #6)
+- Návrh smazat staré produkty: zmizí hned po smazání produktu v Moje data; místo „Připomenout za měsíc“ tlačítko Skrýt (znovu se ukáže, až přibudou další); text ve správném tvaru (1 produkt, 2 produkty)
+- Powerbanky v kategoriích: cena za 1000 mAh i u powerbanek s kapacitou jen v názvu (AlzaPower) nebo dál v popisku; nabíjecí stanice ve výpisu powerbanek v Kč/1000 mAh (přes 3,6 V) a řazené spolu s nimi (issue #6)
+- Popup se ukáže hned, i když otevřená stránka Alzy nereaguje – tlačítko Hlídat seznam se doplní, až odpoví
+- Logy běhů: nenačtené objednávky s kódem odpovědi Alzy (např. HTTP 503) místo zdvojené hlášky
+- Jednotné dialogy v celém rozšíření (historie cen, faktura, odkaz na příběh roku)
+- Opravy z auditu 2026-12-07: peněženka poukazů, hlídání, poznámka a cílová cena reagují jen na skutečný klik (skript stránky kódy poukazů nezíská)
+- Ceny v eurech se v přehledech, popupu a notifikacích už nezaokrouhlují na celá eura
+- Anglická verze Alzy: dostupnost, cena bez DPH a počty kusů (pcs) se čtou správně; nízká akční cena se už nepřepíše na tisícinásobek
+- Čísla na stránce: tečka jako oddělovač tisíců, velikosti balení „1 500 g“ a rozdíly cen s pomlčkou
+- Hlídání po nákupu: objednávka s nečitelným datem nezpůsobí smazání nákupů; faktury a místa doručení s rozestupem a pauzou po odmítnutí Alzou
+- Záloha: velká záloha se obnoví po částech; kontrola seznamů a historie v záloze; CSV deníku nákupů
+- Rychlost: seznam a košík čtou historii jedním dotazem, lišta seznamu a zvonečky bez opakovaných výpočtů, přehled procházení s horní hranicí, popup čte přehled roku jednou
+- Notifikace z kontroly se doručí i po pádu prohlížeče během kontroly
+- Oprava: cena s kódem z karuselů Alzy se ukládala jako akční (historie se střídala – uložená se vyčistí)
+- Deník nákupů (jde vypnout): jen v prohlížeči, po účtech Alzy – podklad pro přehled roku
+- Rok s AllyZap pro všechny – přehled roku a příběh ke sdílení
+- Nápověda a zásady ochrany soukromí: Rok s AllyZap, deník nákupů a připravované AllyZap Extra
+- Čitelnější šedé popisky v panelu AllyZap na Alze (kontrast podle WCAG)
+- Počítadlo úspor v okně rozšíření, odznaky a Kam tečou peníze v přehledu roku
+- Rok s AllyZap: místo doručení – nejčastější výdejní místa a podíl AlzaBox / kurýr / prodejna (i objednávky z aplikace), z detailů, které načítají Moje nákupy
+- Rok s AllyZap: útrata stejně jako v Mých nákupech – bez vráceného zboží
+- Adresy Alzy se ukládají bez sledovacích parametrů (utm_…, IDP, gclid…) – čistý export i záloha; dřívější data se očistí jednou při aktualizaci
+- Upoutávka na přehled roku v okně rozšíření se skutečnou letošní úsporou nebo počtem objednávek (ne u nových instalací, „Teď ne“ na 60 dní)
+- Rok s AllyZap: rok v číslech (kusy, průměrná objednávka, proti loňsku), největší a opakovaný nákup s fotkou, značka, nejsilnější měsíc, záruky, vrácené; karty příběhu s fotkou produktu; dlaždice bez dat z deníku shrnuje poznámka
+- Rok s AllyZap: nový příběh ve stylu AllyZap – kvíz, tempo roku, první nákup roku, odpočet pěti produktů s fotkami a účtenka roku, souboj se sebou (pořadí roku), stroj času, poděkování; čísla naskakují; Sdílet s výzvou k porovnání
+- Rok s AllyZap: celý příběh jedním odkazem (allyzap.cz/rok, asi 800–1 000 znaků) – údaje jsou v odkazu, server je nedostane ani neuloží; Obrázek roku pro chaty
+- Rok s AllyZap: místo doručení sčítá stejný AlzaBox i při jiném zápisu (AlzaBox / Alzabox) a ukazuje až 6 míst
+- Vzhled rozšíření: podle systému / světlý / tmavý (okno, nastavení, průvodce, nápověda, přehledy)
+- Tmavý vzhled: položka menu nebo záložka po přepnutí nezůstane zvýrazněná
+- Ceny bez DPH (volba „Zobrazovat ceny bez DPH“ v účtu Alzy): AllyZap je ukazuje stejně jako Alza – seznam, detail, graf a historie, cílová cena, košík, popup, notifikace i nastavení; kontrola na pozadí se už nepřerušuje. Přepnutí volby se projeví i u dřív zjištěných změn v popupu, který u nich ukazuje štítek „s DPH“ / „bez DPH“; poznámku o cenách bez DPH má i popup, zkopírovaná nabídka a v nastavení štítek u karet s cenami. Historie se dál ukládá s DPH, takže se nic nemíchá (zatím jen alza.cz)
+- Export historie (CSV): ceny s DPH, sazba DPH a ceny bez DPH
+- Detail produktu: podezřelá sleva a hodnocení ceny v historii podle aktuální ceny na stránce, ne podle poslední kontroly
+- Nastavení a nápověda: odkaz na web allyzap.cz, zdrojový kód na GitHubu a autor
+- Seznam: cena se slevovým kódem má ikonu kupónu – u produktu s kódem i cashbackem měla dřív ikonu cashbacku
+- Upozornění na stránce Alzy v jednotné podobě dole vlevo: průběh načítání cen v seznamu se souhrnem (zlevněno / zdraženo), pozastavené ukládání s tlačítkem Přihlásit se
+- Po aktualizaci rozšíření nabídne každá otevřená stránka Alzy obnovení – tlačítka AllyZap dřív tiše nefungovala a historie se ukázala prázdná
+
 ## 2026.12.3
 
 - Anglická verze Alzy: ceny nad 1 000 se čtou správně (čárka odděluje tisíce – „3,439,-“ se dřív uložilo jako 3,439 Kč); Moje nákupy se u postižených účtů načtou znovu, historie a minimum produktu se opraví při jeho další kontrole

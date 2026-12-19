@@ -1,0 +1,512 @@
+/* Karta příběhu Rok s AllyZap ve stylu karuselu AllyZap: grafit / papír s tečkovanou mřížkou / limetka, lišta okna,
+   průběh dole. Sdílí ji rozšíření (src/extra/year.html) a web allyzap.cz (kopie web/assets/story.css z
+   web/tools/import.mjs) – vykresluje story.js. Rozměry odpovídají obrázku 1080 × 1920 (year.js drawStory, × 1080/420) */
+.story {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 90vw);
+  height: min(746px, 88vh);
+  padding: 22px 24px 0;
+  overflow: hidden;
+  border-radius: 22px;
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  cursor: pointer;
+  user-select: none;
+  --lime: #c9dd03;
+  --s-bg: #f3f2ee;
+  --s-fg: #161616;
+  --s-mute: #5c5a55;
+  --s-soft: #9b988f;
+  --s-line: #e0ded6;
+  --s-card: #fff;
+  --s-accent: #161616;
+  --s-dot: rgba(0, 0, 0, 0.075);
+  background: var(--s-bg);
+  color: var(--s-fg);
+}
+
+.story.dark {
+  --s-bg: linear-gradient(165deg, #101010 0%, #191918 60%, #1f201a 100%);
+  --s-fg: #fff;
+  --s-mute: rgba(255, 255, 255, 0.78);
+  --s-soft: rgba(255, 255, 255, 0.5);
+  --s-line: rgba(255, 255, 255, 0.16);
+  --s-card: rgba(255, 255, 255, 0.06);
+  --s-accent: var(--lime);
+  --s-dot: rgba(255, 255, 255, 0.07);
+}
+
+.story.lime {
+  --s-bg: var(--lime);
+  --s-mute: #3d4210;
+  --s-soft: #5f6612;
+  --s-line: rgba(0, 0, 0, 0.15);
+  --s-card: rgba(255, 255, 255, 0.4);
+  --s-dot: rgba(0, 0, 0, 0.08);
+}
+
+.story::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--s-dot) 0.7px, transparent 0.8px);
+  background-size: 12px 12px;
+  background-position: 6px 6px;
+  pointer-events: none;
+}
+
+.story > * {
+  position: relative;
+}
+
+.s-top {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  height: 40px;
+  padding: 0 13px 0 10px;
+  border-radius: 11px;
+  background: #161616;
+  color: #fff;
+}
+
+.story.dark .s-top {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.s-top .dots {
+  display: flex;
+  gap: 4px;
+}
+
+.s-top .dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.s-top img {
+  width: 24px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.s-top b {
+  font-size: 15.5px;
+  letter-spacing: -0.02em;
+}
+
+.s-top span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  margin-left: auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.s-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 0;
+  padding: 14px 6px 60px;
+}
+
+/* Bloky karty najedou postupně (year.js renderStory, bez animací při prefers-reduced-motion) */
+.s-body.animate > * {
+  animation: s-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes s-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.s-kick {
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: var(--lime);
+  color: #161616;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.story.dark .s-kick {
+  padding: 0;
+  background: none;
+  color: var(--lime);
+}
+
+.story.lime .s-kick {
+  background: #161616;
+  color: var(--lime);
+}
+
+.s-title {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+}
+
+.s-title.s {
+  font-size: 24px;
+}
+
+.s-title.l {
+  font-size: 48px;
+}
+
+.s-huge {
+  color: var(--s-accent);
+  font-size: 104px;
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+
+.story.lime .s-huge {
+  color: #161616;
+}
+
+.s-huge.long {
+  font-size: 76px;
+}
+
+.s-huge small {
+  margin-left: 0.1em;
+  font-size: 0.4em;
+  letter-spacing: -0.02em;
+}
+
+.s-text {
+  margin: 0;
+  color: var(--s-mute);
+  font-size: 16px;
+  line-height: 1.38;
+}
+
+.s-photo {
+  display: flex;
+  flex: none;
+  padding: 10px;
+  border: 2px solid var(--s-line);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.story.dark .s-photo {
+  border-color: transparent;
+}
+
+.s-photo img,
+.s-top5 .thumb img,
+.s-receipt .pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.s-top5 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+
+.s-top5 > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 64px;
+  padding: 0 10px;
+  border: 1.5px solid var(--s-line);
+  border-radius: 12px;
+  background: var(--s-card);
+}
+
+.s-top5 i {
+  width: 10px;
+  color: var(--s-soft);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.s-top5 .thumb {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  padding: 3px;
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.s-top5 div div {
+  min-width: 0;
+}
+
+.s-top5 b {
+  display: block;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.s-top5 span:not(.thumb) {
+  color: var(--s-mute);
+  font-size: 12.5px;
+}
+
+.s-rank {
+  width: 100%;
+}
+
+.s-rank div {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  height: 42px;
+  padding-top: 8px;
+  border-bottom: 1.5px solid var(--s-line);
+}
+
+.s-rank i {
+  width: 12px;
+  color: var(--s-soft);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.s-rank b {
+  flex: 1;
+  overflow: hidden;
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.s-rank em {
+  color: var(--s-mute);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.s-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.s-grid div {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 60px;
+  padding: 0 12px;
+  border: 1.5px solid var(--s-line);
+  border-radius: 12px;
+  background: var(--s-card);
+  min-width: 0;
+}
+
+.s-grid span {
+  overflow: hidden;
+  color: var(--s-mute);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.s-grid b {
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.story.dark .s-grid.sum b {
+  color: var(--lime);
+}
+
+.s-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.s-chips span {
+  padding: 4px 10px;
+  border: 1.5px solid var(--s-line);
+  border-radius: 999px;
+  background: var(--s-card);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.s-chips span:first-child {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #161616;
+}
+
+/* Účtenka roku: papír se zubatým spodním okrajem, písmo pokladny */
+.s-receipt {
+  width: 270px;
+  padding: 16px 16px 24px;
+  background: #fffdf6;
+  color: #161616;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 8px) no-repeat, conic-gradient(from 135deg at top, #000 90deg, #0000 0) bottom / 16px 8px repeat-x;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 8px) no-repeat, conic-gradient(from 135deg at top, #000 90deg, #0000 0) bottom / 16px 8px repeat-x;
+}
+
+.s-receipt .head {
+  padding-bottom: 8px;
+  border-bottom: 1.5px dashed #161616;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.s-receipt .pic {
+  width: 120px;
+  height: 120px;
+  margin: 12px auto 10px;
+}
+
+.s-receipt .name {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-bottom: 8px;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 19px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.s-receipt .row {
+  display: flex;
+  font-size: 12.5px;
+  line-height: 21px;
+}
+
+.s-receipt .row span {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.s-receipt .row span::after {
+  content: " ............................................";
+  opacity: 0.45;
+}
+
+.s-receipt .row b {
+  padding-left: 4px;
+}
+
+.s-receipt .code {
+  height: 28px;
+  margin-top: 12px;
+  background: repeating-linear-gradient(90deg, #161616 0 4px, transparent 4px 6px, #161616 6px 8px, transparent 8px 11px, #161616 11px 17px, transparent 17px 19px);
+}
+
+.s-quiz {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.s-quiz button {
+  height: 40px;
+  border: 2px solid var(--s-fg);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--s-fg);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.s-quiz button:hover,
+.s-quiz button:focus-visible {
+  background: var(--s-fg);
+  color: var(--s-bg);
+}
+
+.story.light .s-quiz button:hover,
+.story.light .s-quiz button:focus-visible {
+  color: #f3f2ee;
+}
+
+.s-foot {
+  position: absolute;
+  right: 28px;
+  bottom: 20px;
+  left: 28px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.s-foot .seg {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.s-foot .seg i {
+  width: 5px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--s-line);
+}
+
+.s-foot .seg i.on {
+  width: 14px;
+  background: var(--s-fg);
+}
+
+.story.dark .s-foot .seg i.on {
+  background: var(--lime);
+}
+
+.s-foot .next {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

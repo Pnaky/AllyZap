@@ -175,8 +175,8 @@ async function renderVouchers() {
       })
     );
     actions.appendChild(
-      smallButton(t("voucherDelete"), t("voucherDelete"), () => {
-        if (confirm(t("voucherDeleteConfirm", voucher.code))) AlzaStore.run({ type: "patchMap", key: VOUCHERS_KEY, remove: [id] }).catch(showActionError);
+      smallButton(t("voucherDelete"), t("voucherDelete"), async () => {
+        if (await confirmDialog({ title: t("voucherDeleteTitle"), name: voucher.code, text: t("voucherDeleteConfirm") })) AlzaStore.run({ type: "patchMap", key: VOUCHERS_KEY, remove: [id] }).catch(showActionError);
       })
     );
     cell(row, actions);
@@ -197,13 +197,14 @@ async function renderProductCodes() {
     container.replaceChildren(Object.assign(document.createElement("p"), { className: "empty", textContent: t("productCodesEmpty") }));
     return;
   }
+  const rateFor = await AlzaCore.loadNetDisplayRates(rows.map(({ entry }) => entry)); // Ceny bez DPH (volba v účtu Alzy)
   const table = createSortableTable(PRODUCT_CODE_COLUMNS, productCodesView, () => renderProductCodes().catch(showActionError));
   const body = table.createTBody();
   sortItems(rows, PRODUCT_CODE_COLUMNS, productCodesView).forEach(({ entry, name }) => {
     const row = body.insertRow();
     cell(row, productLink(entry.url, name));
     cell(row, codeWithCopy(entry.code));
-    cell(row, Number.isFinite(entry.price) ? AlzaCore.formatPrice(entry.price, entry.domain) : "–");
+    cell(row, Number.isFinite(entry.price) ? AlzaCore.formatPrice(entry.price, entry.domain, rateFor(entry.domain, entry.url)) : "–");
     cell(row, entry.seenAt ? formatDate(entry.seenAt) : "–");
   });
   container.replaceChildren(table);

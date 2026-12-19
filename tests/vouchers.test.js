@@ -20,6 +20,20 @@ test("poukaz z textu e-mailu: kód za popiskem, ne číslo objednávky", () => {
   assert.deepEqual(plain(AlzaCore.parseVoucherText(mail)), { code: "AB12CD34EF", kind: "amount", value: 100, domain: "alza_cz", until: endOfDay(2027, 1, 21), minOrder: null });
 });
 
+test("poukaz z textu: hodnota z věty o kódu, ne sleva na členství ve zbytku e-mailu", () => {
+  const mail = [
+    "Děkujeme, že sdílíte program AlzaPlus+ s přáteli!",
+    "Jako poděkování Vám posíláme slevový kód v hodnotě 100 Kč, který můžete využít při nákupu nad 1 000 Kč na e-shopu alza.cz.",
+    "\tSlevový kód",
+    "\tRN5JTCH3JM",
+    "Kód jednoduše vložíte do košíku do políčka Využít slevový /dárkový poukaz.",
+    "Sdílejte AlzaPlus+ i s dalšími přáteli. Výhodné roční členství se slevou 20 % pak může využít až 10 z nich. Za každého, kdo si členství aktivuje, získáte další odměnu – 100 Kč při nákupu nad 1000 Kč.",
+  ].join("\n");
+  assert.deepEqual(plain(AlzaCore.parseVoucherText(mail)), { code: "RN5JTCH3JM", kind: "amount", value: 100, domain: "alza_cz", until: null, minOrder: 1000 });
+  // Dvě různé částky ve větách o kódu – hodnota zůstane prázdná
+  assert.equal(AlzaCore.parseVoucherText("Kód ABCD1234 se slevou 100 Kč.\nPoukaz se slevou 200 Kč.").value, null);
+});
+
 test("poukaz z textu: popisek na samostatném řádku, eura, minimum objednávky, procenta", () => {
   const sk = "Zľavový kód:\nXY-2027\nHodnota: 15 €\nPlatí do 3. 2. 2027\nMinimálna hodnota objednávky 100 €";
   assert.deepEqual(plain(AlzaCore.parseVoucherText(sk)), { code: "XY-2027", kind: "amount", value: 15, domain: "alza_sk", until: endOfDay(2027, 2, 3), minOrder: 100 });

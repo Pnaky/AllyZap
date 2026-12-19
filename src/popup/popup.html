@@ -2,6 +2,10 @@
 <html lang="cs">
   <head>
     <meta charset="UTF-8" />
+    <!-- Vzhled rozšíření (podle systému / světlý / tmavý): engine Tmavé Alzy + src/shared/ui-theme.js – hned při načítání -->
+    <link rel="stylesheet" href="../../css/dark-alza.css" />
+    <script src="../dark-alza.js"></script>
+    <script src="../shared/ui-theme.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AllyZap</title>
     <style>
@@ -23,17 +27,15 @@
         --head-btn-hover-bg: #f8f9fb;
       }
 
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --head-bg: #1b1d21;
-          --head-line: #1b1d21;
-          --head-fg: #eef2f7;
-          --head-btn-fg: #eef2f7;
-          --head-btn-border: rgba(255, 255, 255, 0.22);
-          --head-btn-bg: rgba(255, 255, 255, 0.06);
-          --head-btn-hover-border: rgba(255, 255, 255, 0.45);
-          --head-btn-hover-bg: rgba(255, 255, 255, 0.14);
-        }
+      :root[data-az-ui="dark"] {
+        --head-bg: #1b1d21;
+        --head-line: #1b1d21;
+        --head-fg: #eef2f7;
+        --head-btn-fg: #eef2f7;
+        --head-btn-border: rgba(255, 255, 255, 0.22);
+        --head-btn-bg: rgba(255, 255, 255, 0.06);
+        --head-btn-hover-border: rgba(255, 255, 255, 0.45);
+        --head-btn-hover-bg: rgba(255, 255, 255, 0.14);
       }
 
       html {
@@ -49,7 +51,7 @@
         margin-right: 0.35em;
         vertical-align: -0.2em;
         fill: currentColor;
-        color: #263f6a;
+        color: var(--az-accent, #263f6a);
       }
 
       .alza-price-tracker-icon--tone {
@@ -393,6 +395,29 @@
         color: #6b6b6b;
       }
 
+      /* Režim cen v přehledu změn (s DPH / bez DPH podle volby v účtu Alzy) – vpravo v záhlaví */
+      .changes h2 {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .changes-vat {
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: #eef2f8;
+        color: var(--az-accent, #263f6a);
+        font-weight: 600;
+        text-transform: none;
+        letter-spacing: 0;
+        white-space: nowrap;
+      }
+
+      .changes-vat[hidden] {
+        display: none;
+      }
+
       .changes-list {
         max-height: 280px;
         overflow-y: auto;
@@ -583,6 +608,111 @@
       }
 
     </style>
+    <style>
+      /* AllyZap Extra – karta měsíčního souhrnu (barvy značky, plochá) */
+      /* Název se nezkracuje (min-width), ale dál se roztahuje (flex-grow) – tlačítka zůstávají vpravo i bez štítku úspory */
+      header .brand {
+        flex: 1 0 auto;
+        min-width: max-content;
+      }
+      /* Jen „★ částka“ (celý text v bublině) – záhlaví se musí vejít do šířky popupu i s Novinkami; při nedostatku
+         místa se štítek zúží, ostatní tlačítka zůstanou celá */
+      .saved-chip {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-left: auto;
+        padding: 4px 10px;
+        border: 0;
+        border-radius: 999px;
+        background: #c9dd03;
+        color: #14161a;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 800;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .month-card {
+        position: relative;
+        overflow: hidden;
+        margin: 0 0 10px; /* Šířka jako ostatní bloky (odsazení dává body) */
+        padding: 14px 14px 12px;
+        border-radius: 12px;
+        background: var(--az-accent, #263f6a);
+        color: #fff;
+      }
+      .month-card > * {
+        position: relative;
+      }
+      .month-card .month-shape {
+        position: absolute;
+        top: -64px;
+        right: -44px;
+        width: 128px;
+        height: 128px; /* Jen v rohu u nadpisu a čísla – do textu nezasahuje */
+        border-radius: 50%;
+        background: #c9dd03;
+      }
+      .month-card small {
+        color: #c9dd03;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.7px;
+        text-transform: uppercase;
+      }
+      .month-big {
+        margin-top: 4px;
+        font-size: 34px;
+        font-weight: 900;
+        line-height: 1;
+        letter-spacing: -1px;
+      }
+      .month-card p {
+        margin: 6px 0 0;
+        color: #d5dbe5;
+        font-size: 12.5px;
+      }
+      .month-spark {
+        display: flex;
+        align-items: flex-end;
+        gap: 4px;
+        height: 36px;
+        margin-top: 10px;
+      }
+      .month-spark i {
+        flex: 1;
+        min-height: 3px;
+        border-radius: 3px 3px 0 0;
+        background: rgba(255, 255, 255, 0.28);
+      }
+      .month-spark i.on {
+        background: #c9dd03;
+      }
+      .month-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .month-actions button {
+        flex: 1;
+        padding: 6px 0;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        border-radius: 8px;
+        background: transparent;
+        color: #fff;
+        font: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .month-actions .month-open {
+        border-color: #c9dd03;
+        background: #c9dd03;
+        color: #14161a;
+      }
+    </style>
   </head>
 
   <body>
@@ -591,6 +721,8 @@
       <div class="brand">
         <h1 data-i18n="title">AllyZap</h1>
       </div>
+      <!-- AllyZap Extra – letošní úspora (renderSavedChip) -->
+      <button id="savedChip" class="saved-chip" hidden></button>
       <!-- Novinky jen dokud je uživatel neviděl (renderNews); Moje data = stránka rozšíření, ozubené kolo = rovnou nastavení -->
       <button id="openNews" class="icon-button news-button" data-i18n-title="newsTitle" title="Co je nového" data-icon="news" hidden></button>
       <button id="openData" class="head-button" data-i18n="openData" data-i18n-title="openDataTitle" title="Hlídané seznamy a produkty, Moje nákupy, kódy a poukazy, uložená data">Moje data</button>
@@ -610,9 +742,34 @@
       <div id="cleanupText"></div>
       <div class="cleanup-actions">
         <button id="cleanupReview" data-i18n="cleanupReview">Prohlédnout a smazat</button>
-        <button id="cleanupSnooze" data-i18n="cleanupSnooze">Připomenout za měsíc</button>
+        <button id="cleanupHide" data-i18n="cleanupHide">Skrýt</button>
       </div>
     </div>
+
+    <!-- AllyZap Extra – měsíční souhrn (renderMonthCard): 1. den v měsíci za minulý měsíc, do zavření -->
+    <section id="monthCard" class="month-card" hidden>
+      <span class="month-shape"></span>
+      <small id="monthCardMonth"></small>
+      <div class="month-big" id="monthCardAmount"></div>
+      <p id="monthCardText"></p>
+      <div class="month-spark" id="monthCardSpark"></div>
+      <div class="month-actions">
+        <button id="monthCardClose"></button>
+        <button id="monthCardOpen" class="month-open"></button>
+      </div>
+    </section>
+
+    <!-- Upoutávka na AllyZap Extra (renderExtraTeaser): jen s vypnutým Extra, se skutečným číslem, „Teď ne“ na 60 dní -->
+    <section id="extraTeaser" class="month-card teaser" hidden>
+      <span class="month-shape"></span>
+      <small id="extraTeaserLabel"></small>
+      <div class="month-big" id="extraTeaserAmount"></div>
+      <p id="extraTeaserText"></p>
+      <div class="month-actions">
+        <button id="extraTeaserLater"></button>
+        <button id="extraTeaserOpen" class="month-open"></button>
+      </div>
+    </section>
 
     <!-- Cashback k registraci u koupeného zboží (renderCashbacks) – úkol pro uživatele, proto nahoře -->
     <section id="cashbacks" class="changes codes" hidden>
@@ -621,7 +778,7 @@
     </section>
 
     <section id="changes" class="changes" hidden>
-      <h2 id="changesTitle" data-i18n="changes">Změny cen</h2>
+      <h2><span id="changesTitle" data-i18n="changes">Změny cen</span><span id="changesVat" class="changes-vat" hidden></span></h2>
       <div id="changesList" class="changes-list"></div>
     </section>
 
@@ -637,6 +794,8 @@
     <div id="watchStatus" class="watch-info"></div>
 
     <script src="../shared/core.js"></script>
+    <script src="../shared/extra.js"></script>
+    <script src="../shared/year.js"></script>
     <script src="../shared/icons.js"></script>
     <script src="../shared/store.js"></script>
     <script src="popup.js"></script>

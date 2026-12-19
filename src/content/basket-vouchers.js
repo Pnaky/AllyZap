@@ -73,9 +73,13 @@ Object.assign(AlzaPriceTracker, {
       .map(([code, amount, validity = "", condition = ""]) => ({ code: AlzaCore.normalizeVoucherCode(code), amount, validity, condition }));
   },
 
-  // Součet cen řádků košíku (cena v řádku je za všechny kusy) – minimální hodnota objednávky poukazu
-  getBasketTotal() {
-    return this.getBasketRows().reduce((sum, { row }) => sum + (this.getBasketRowPrice(row).value || 0), 0);
+  // Součet cen řádků košíku (cena v řádku je za všechny kusy) – minimální hodnota objednávky poukazu. Podmínky poukazu
+  // jsou s DPH: v režimu bez DPH (volba v účtu Alzy) se řádky převedou sazbou produktu (gross = false: jak je na stránce)
+  getBasketTotal(gross = true) {
+    return this.getBasketRows().reduce((sum, { row, url }) => {
+      const value = this.getBasketRowPrice(row).value || 0;
+      return sum + (gross ? this.pageToGrossPrice(value, this.state.priceRecords.get(this.getProductKey(url))) : value);
+    }, 0);
   },
 
   removeBasketVouchers() {
@@ -192,7 +196,9 @@ Object.assign(AlzaPriceTracker, {
         insert.type = "button";
         // Víc poukazů = víc tlačítek „Vložit“ – čtečka je rozliší podle hodnoty a konce kódu
         insert.setAttribute("aria-label", this.translate("basketVoucherInsertLabel", value, masked));
-        insert.addEventListener("click", () => {
+        // Celý kód jde do pole Alzy – jen po skutečném kliknutí uživatele; klik vyvolaný skriptem stránky by si kód
+        // z pole přečetl
+        AlzaCore.onTrustedClick(insert, () => {
           insert.disabled = true;
           // applied se tu nezapisuje – Alza poukaz může odmítnout; zapíše se, až bude v tabulce uplatněných poukazů
           this.insertBasketCode(voucher.code);
@@ -209,7 +215,7 @@ Object.assign(AlzaPriceTracker, {
       }
       if (voucher.note) details.push(voucher.note);
       if (details.length > 0) item.appendChild(this.createEl("div", `${c}-detail${voucher.until && daysLeft <= AlzaCore.voucherSoonDays ? ` ${c}-detail--soon` : ""}`, details.join(" · ")));
-      if (shortfall > 0 && !inCart) item.appendChild(this.createEl("div", `${c}-detail ${c}-detail--warn`, this.translate("basketVoucherShortfall", this.formatPrice(voucher.minOrder), this.formatPrice(shortfall))));
+      if (shortfall > 0 && !inCart) item.appendChild(this.createEl("div", `${c}-detail ${c}-detail--warn`, this.translate("basketVoucherShortfall", this.formatPrice(voucher.minOrder, false), this.formatPrice(shortfall, false))));
       list.appendChild(item);
     });
     // Poukaz vložený v košíku, který v peněžence není – uložit (s platností a minimem z Alzina řádku poukazu).
@@ -225,7 +231,7 @@ Object.assign(AlzaPriceTracker, {
       const save = this.createEl("button", `${c}-insert`, this.translate("basketVoucherSave"));
       const skip = this.createEl("button", `${c}-skip`, this.translate("basketVoucherSkip"));
       save.type = skip.type = "button";
-      save.addEventListener("click", () => {
+      AlzaCore.onTrustedClick(save, () => {
         const voucher = AlzaCore.sanitizeVoucher({
           code,
           domain,

@@ -152,7 +152,7 @@ test("účty – kontrola na pozadí účet přepne jedním zápisem; po chybě 
     if (tag && tag !== tagA && data.alzaPurchases?.alza_cz_500) mixed.push(tag);
   });
 
-  await assert.rejects(() => AlzaOrders.check(B.args({ background: true })), /objednávky se nepodařilo načíst/);
+  await assert.rejects(() => AlzaOrders.check(B.args({ background: true })), /^Error: HTTP 503$/);
   assert.deepEqual(mixed, []);
   const tagB = data.alzaPurchasesSync["alza_cz:account"];
   assert.notEqual(tagB, tagA);
