@@ -13,6 +13,7 @@
 </p>
 
 <p align="center">
+  <a href="https://allyzap.cz"><img src="https://img.shields.io/badge/web-allyzap.cz-1f6feb" alt="Web allyzap.cz"></a>
   <a href="https://chromewebstore.google.com/detail/allyzap/ndaheikijjhppooeiioljekolkekfgie"><img src="https://img.shields.io/chrome-web-store/v/ndaheikijjhppooeiioljekolkekfgie?label=verze" alt="Verze v Chrome Web Store"></a>
   <img src="https://img.shields.io/badge/alza-.cz_·_.sk_·_.hu-2c3e50" alt="alza.cz, alza.sk, alza.hu">
   <img src="https://img.shields.io/badge/jazyky-CZ_·_SK_·_HU_·_EN-2c3e50" alt="Čeština, slovenština, maďarština, angličtina">
@@ -22,6 +23,8 @@
 </p>
 
 **AllyZap** je rozšíření pro Chrome, Firefox, Microsoft Edge a Safari na Macu, které vám na Alze řekne, jestli je cena opravdu výhodná. Ukazuje historii cen, hlídá vaše nákupní seznamy na pozadí, upozorní na podezřelé slevy a spočítá skutečnou cenu za kus. Funguje na alza.cz, alza.sk a alza.hu.
+
+**Web:** [allyzap.cz](https://allyzap.cz) – co AllyZap umí, nápověda, novinky a Rok s AllyZap.
 
 > **Neoficiální projekt.** Rozšíření nemá žádnou vazbu na Alza.cz a.s. Název „Alza“ je ochranná známka svého vlastníka a je zde použit jen k označení webu, se kterým rozšíření pracuje.
 
@@ -268,7 +271,7 @@ Zásady ochrany soukromí (pro obchody, česky i anglicky): [PRIVACY.md](PRIVACY
 
 **AllyZap** tells you whether a price on Alza (CZ, SK, HU) is really a deal: price history, suspicious-discount alerts, background watching of your wishlists with notifications, target prices, the real price per piece, price per parameter (e.g. per TB) and appliance running costs in category listings, a discount filter in categories, a browsing memory in listings (viewed products, your notes, hidden products and brands), discount codes seen on products, a voucher wallet for your own codes and gift vouchers, cart checks (price ratings and a summary, volume discounts, missing codes, goods you already own, an optional monthly budget), "this time last year" and "reviews inside out" on the product page, price watching after purchase, cashback reminders and an optional overview of your purchases with warranty reminders, invoices, an AlzaPlus+ savings estimate and a "running out?" list, "Year with AllyZap" (an overview of your year on Alza with a story to share), a savings counter, prices without VAT when you have them on in your Alza account, and a light or dark extension look. Free, no ads, no tracking, all data stays in your browser – including the vouchers and notes you save and the orders it reads from your Alza account (the return period – 14 days by default, 30 with Alza Premium – for price watching after purchase; the whole order archive only if you turn on My purchases). The backup file contains your voucher codes, so keep it to yourself. Privacy policy: [PRIVACY.md](PRIVACY.md). The extension speaks English too – switch the language in the setup guide or in the settings.
 
-Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/allyzap/ndaheikijjhppooeiioljekolkekfgie), [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/allyzap/), [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/allyzap/pgokjeffgjfcjkkdkgogijmaceanfnnh) or, for Safari on a Mac, the [Mac App Store](https://apps.apple.com/app/allyzap/id6835245929) – open the AllyZap app once, allow notifications and turn the extension on in Safari → Settings → Extensions. A setup guide opens right after installation. You need to be logged in to Alza and see prices including VAT for prices to be saved. Unofficial project, not affiliated with Alza.cz a.s. It is not just one person's work: I develop it together with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant, and code reviews are done with Google's Gemini.
+Website: [allyzap.cz](https://allyzap.cz). Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/allyzap/ndaheikijjhppooeiioljekolkekfgie), [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/allyzap/), [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/allyzap/pgokjeffgjfcjkkdkgogijmaceanfnnh) or, for Safari on a Mac, the [Mac App Store](https://apps.apple.com/app/allyzap/id6835245929) – open the AllyZap app once, allow notifications and turn the extension on in Safari → Settings → Extensions. A setup guide opens right after installation. You need to be logged in to Alza and see prices including VAT for prices to be saved. Unofficial project, not affiliated with Alza.cz a.s. It is not just one person's work: I develop it together with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant, and code reviews are done with Google's Gemini.
 
 ## Chyby a návrhy
 
