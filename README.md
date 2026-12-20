@@ -14,10 +14,13 @@
 
 <p align="center">
   <a href="https://allyzap.cz"><img src="https://img.shields.io/badge/web-allyzap.cz-1f6feb" alt="Web allyzap.cz"></a>
-  <a href="https://chromewebstore.google.com/detail/allyzap/ndaheikijjhppooeiioljekolkekfgie"><img src="https://img.shields.io/chrome-web-store/v/ndaheikijjhppooeiioljekolkekfgie?label=verze" alt="Verze v Chrome Web Store"></a>
+  <a href="https://allyzap.cz/changelog"><img src="https://img.shields.io/github/manifest-json/v/Pnaky/AllyZap?label=verze" alt="Vydaná verze"></a>
   <img src="https://img.shields.io/badge/alza-.cz_·_.sk_·_.hu-2c3e50" alt="alza.cz, alza.sk, alza.hu">
   <img src="https://img.shields.io/badge/jazyky-CZ_·_SK_·_HU_·_EN-2c3e50" alt="Čeština, slovenština, maďarština, angličtina">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-blue" alt="Licence GPL-3.0"></a>
+</p>
+
+<p align="center">
   <a href="#jak-projekt-vzniká"><img src="https://img.shields.io/badge/vyvíjeno_s-Claude_Code-D97757?logo=claude&logoColor=white" alt="Vyvíjeno s Claude Code"></a>
   <a href="#jak-projekt-vzniká"><img src="https://img.shields.io/badge/code_review-Gemini-8E75B2?logo=googlegemini&logoColor=white" alt="Code review: Gemini"></a>
 </p>
@@ -120,7 +123,7 @@ Po instalaci se sám otevře průvodce. Zabere asi minutu a později ho kdykoli 
 
 <p align="center"><img src="docs/images/welcome-1-uvod.png" alt="Úvod průvodce nastavením" width="80%"></p>
 
-Úvod shrnuje, co je dobré vědět předem: historie začíná instalací, ceny se ukládají jen přihlášenému s cenami s DPH a všechna data zůstávají ve vašem prohlížeči. Pak následují čtyři kroky:
+Úvod shrnuje, co je dobré vědět předem: historie začíná instalací, ceny se ukládají jen přihlášenému s cenami s DPH a všechna data zůstávají ve vašem prohlížeči. Pak následuje pět kroků:
 
 <table>
   <tr>
@@ -145,10 +148,16 @@ Po instalaci se sám otevře průvodce. Zabere asi minutu a později ho kdykoli 
   </tr>
   <tr>
     <td valign="top">
-      <img src="docs/images/welcome-6-hotovo.png" alt="Hotovo">
-      <p><b>Hotovo.</b> Otevřete svůj nákupní seznam na Alze. Rozšíření u položek načte všechny ceny a začne si vést historii. Průvodce ukáže, kolik seznamů a produktů už hlídáte.</p>
+      <img src="docs/images/welcome-6-extra.png" alt="Krok 5: AllyZap Extra">
+      <p><b>Krok 5 – Extra.</b> Připravované prémiové funkce AllyZap Extra (Tmavá Alza, měsíční souhrn, faktury za rok, motivy a ikona, srovnání cen) – zatím jako upoutávka „brzy“. Tady také zapnete nebo vypnete <b>deník nákupů</b>, ze kterého vzniká přehled Rok s AllyZap.</p>
     </td>
     <td valign="top">
+      <img src="docs/images/welcome-7-hotovo.png" alt="Hotovo">
+      <p><b>Hotovo.</b> Otevřete svůj nákupní seznam na Alze. Rozšíření u položek načte všechny ceny a začne si vést historii. Průvodce ukáže, kolik seznamů a produktů už hlídáte.</p>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
       <p><b>Po aktualizaci</b> s novou volbou se sama otevře stránka <b>Co je nového</b>, kde nové volby hned zapnete nebo vypnete. U ostatních aktualizací svítí v popupu zelená značka <b>Novinky</b>.</p>
     </td>
   </tr>
@@ -168,20 +177,22 @@ Změny cen přijdou jako notifikace a jejich počet svítí na ikoně rozšíře
 
 ## Nastavení
 
-Stránku rozšíření otevřete z popupu tlačítkem **Moje data** nebo ozubeným kolečkem ⚙️ (rovnou nastavení), případně pravým tlačítkem na ikonu rozšíření → *Možnosti*. Vlevo je boční panel se dvěma skupinami záložek: **Moje data** (Hlídané seznamy, Hlídané produkty, Moje nákupy, Kódy a poukazy, Uložená data) a **Nastavení** (Sledování cen, Notifikace, Výpisy kategorií, Obecné a Logy běhů). Dole v panelu jsou odkazy **Co je nového**, **Průvodce** a **Nápověda**. V nastavení najdete volby z průvodce a další, které v průvodci nejsou; každá změna se hned uloží.
+Stránku rozšíření otevřete z popupu tlačítkem **Moje data** nebo ozubeným kolečkem ⚙️ (rovnou nastavení), případně pravým tlačítkem na ikonu rozšíření → *Možnosti*. Vlevo je boční panel se třemi skupinami: **Moje data** (Hlídané seznamy, Hlídané produkty, Moje nákupy, Kódy a poukazy, Skryté ve výpisech, Uložená data), **Přehledy** (Rok s AllyZap pro všechny; Srovnání cen a Faktury za rok patří k AllyZap Extra) a **Nastavení** (Sledování cen, Notifikace, Výpisy kategorií, Obecné, AllyZap Extra a Logy běhů). Dole v panelu jsou odkazy **Ohodnotit rozšíření**, **Co je nového**, **Průvodce**, **Nápověda**, **Web allyzap.cz** a **Zdrojový kód**. V nastavení najdete volby z průvodce a další, které v průvodci nejsou; každá změna se hned uloží.
 
 <p align="center"><img src="docs/images/nastaveni-1-sledovani.png" alt="Nastavení: záložka Sledování cen" width="90%"></p>
 
-- **Sledování cen:** jak často kontrolovat hlídané produkty, **Ukládat ceny z procházení**, **Hlídat cenu po nákupu**, **Připomínat registraci cashbacku**, **Moje nákupy – koupené zboží a záruky** (ve výchozím stavu vypnuté), **Připomínat konec záruky** a **Měsíční rozpočet** (0 = bez rozpočtu; potřebuje Moje nákupy).
+- **Sledování cen:** jak často kontrolovat hlídané produkty, **Ukládat ceny z procházení**, **Hlídat cenu po nákupu** s **lhůtou pro vrácení** (14 dní, 30 dní pro Alza Premium nebo vlastní), **Připomínat registraci cashbacku**, **Moje nákupy – koupené zboží a záruky** (ve výchozím stavu vypnuté), **Připomínat konec záruky** a **Měsíční rozpočet** (0 = bez rozpočtu; potřebuje Moje nákupy).
 - **Notifikace:** zlevnění od zvoleného procenta, nové ceny, dostupnost, tiché hodiny, **Připomínat konec platnosti poukazů** a **Vyzkoušet notifikace**.
 - **Výpisy kategorií:** **Skutečná cena za jednotku** na oranžovém štítku, **Filtr slev** v levém panelu filtrů a **Cena provozu spotřebičů** – cena elektřiny, počet let, praní týdně a kolik hodin denně běží televize a monitor.
 - **Obecné:**
   - **Jazyk:** jazyk rozšíření a hlavní Alza (cz, sk, hu).
+  - **Vzhled rozšíření:** podle systému, světlý nebo tmavý (okno rozšíření, nastavení, průvodce, nápověda a přehledy).
   - **Záloha dat:** **Záloha (JSON)** stáhne historii cen, hlídané seznamy a produkty, cílové ceny, připomínky cashbacku, peněženku poukazů včetně kódů (u použitého poukazu i číslo objednávky), poznámky, skryté produkty a značky a nastavení. Nákupy a slevové kódy u produktů v ní nejsou – znovu se načtou z Alzy. Soubor zálohy proto nedávejte nikomu, komu byste nedali své poukazy. **Obnovit ze zálohy…** data vrátí. **Historie (CSV)** se otevře v Excelu, **Uklidit stará data…** smaže to, co už nepotřebujete.
   - **Diagnostika:** **🐞 Nahlásit chybu** otevře na GitHubu nové hlášení s předvyplněnou verzí, prohlížečem a posledními chybami (údaje dostane GitHub v adrese stránky už při otevření, veřejné bude až po odeslání). **Stáhnout diagnostiku** uloží soubor pro autora. Názvy koupeného zboží ani čísla objednávek v hlášení ani v souboru nejsou.
   - **Smazat všechna data…** smaže vše kromě nastavení a logu chyb – i nákupy, slevové kódy, peněženku poukazů, poznámky a skryté produkty a značky; předtím se stáhne záloha.
+- **AllyZap Extra:** připravované prémiové funkce (Tmavá Alza, měsíční souhrn, faktury za rok, motivy a ikona, srovnání cen) – zatím jako upoutávka „brzy“. Je tu i **Vést deník nákupů** (jen v tomto prohlížeči, zvlášť pro každý účet Alzy; podklad pro Rok s AllyZap a měsíční souhrn).
 
-Na záložku nastavení jde odkázat přímo – adresa stránky nastavení končí `#s-tracking`, `#s-notifications`, `#s-categories` nebo `#s-general`.
+Na záložku nastavení jde odkázat přímo – adresa stránky nastavení končí `#s-tracking`, `#s-notifications`, `#s-categories`, `#s-general` nebo `#s-extra`.
 
 Ve skupině **Moje data** je to, co rozšíření hlídá a ukládá:
 
