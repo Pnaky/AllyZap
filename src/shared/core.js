@@ -164,6 +164,10 @@ const AlzaCore = {
     // Návštěvy Alzy přes odkaz jiného partnera (?IDP= s cizím číslem – AlzaExtra.recordPartnerVisit): { "<doména>": čas }
     // – partnerský kód AllyZap se pak na doméně po AlzaExtra.affiliate.respectHours nepřidá. Číslo partnera se neukládá
     partnerVisits: "alzaPartnerVisits",
+    // Náhled AllyZap Extra pro autora: true jen ve vývojové verzi (rozbalené rozšíření v Chrome/Edge, dočasný doplněk ve
+    // Firefoxu – management.getSelf installType "development"); jinde ho služba na pozadí smaže (background.js
+    // syncExtraPreview). Čte ho getSettings → AlzaExtra.applyPreview
+    extraPreview: "alzaExtraPreview",
   },
 
   // Deník nákupů: jak dlouho a kolik záznamů (AlzaStore.ops.recordJournal)
@@ -222,7 +226,8 @@ const AlzaCore = {
   // otevře jen u vydání s novou volbou; jinak jen značka Novinky v popupu. Odrážky jsou v RELEASE_NEWS
   // (src/welcome/welcome-texts.js); úplnost hlídá tests/welcome.test.js
   releases: [
-    { version: "2026.12.20", settings: ["journal"] }, // verze = den vydání – při buildu v jiný den přepsat (i v RELEASE_NEWS)
+    { version: "2026.12.21", settings: [] }, // verze = den vydání – při buildu v jiný den přepsat (i v RELEASE_NEWS)
+    { version: "2026.12.20", settings: ["journal"] },
     { version: "2026.12.3", settings: [] },
     { version: "2026.11.16", settings: ["remindVouchers"] },
     { version: "2026.11.12", settings: ["ownedItems", "remindWarranty", "energyCost"] },
@@ -1133,7 +1138,9 @@ const AlzaCore = {
   },
 
   async getSettings() {
-    const { [this.storageKeys.settings]: stored } = await chrome.storage.local.get(this.storageKeys.settings);
+    const { settings: settingsKey, extraPreview: previewKey } = this.storageKeys;
+    const { [settingsKey]: stored, [previewKey]: preview } = await chrome.storage.local.get([settingsKey, previewKey]);
+    globalThis.AlzaExtra?.applyPreview?.(preview); // Vývojová verze: Extra jako po vydání (storageKeys.extraPreview)
     return { ...this.defaultSettings, ...stored };
   },
 
@@ -1901,8 +1908,12 @@ const AlzaCore = {
   },
 
   extractPricesFromDocument(doc) {
-    // Extract base prices (support both old and new Alza layout)
-    const comparePriceElement = doc.querySelector(".price-box__compare-price, .js-compare-price, .ads-pb__original-price--strike");
+    // Přeškrtnutá cena jen z hlavního cenového boxu (starý i nový vzhled Alzy). Stránka má i cenové boxy jiných
+    // produktů – u zboží, které není skladem, dočte skript Alzy záložku Alternativy se zlevněnými dlaždicemi – a jejich
+    // přeškrtnutá cena by se uložila jako původní cena produktu (do 2026.12.21; oprava historie removeForeignCompareEntries).
+    // Celá stránka jen bez hlavního boxu
+    const mainPriceBoxWrapper = doc.querySelector(".js-price-detail__main-price-box-wrapper");
+    const comparePriceElement = (mainPriceBoxWrapper || doc).querySelector(".price-box__compare-price, .js-compare-price, .ads-pb__original-price--strike");
     const originalPrice = this.extractOriginalPrice(comparePriceElement);
 
     // Find promo elements
@@ -1932,7 +1943,6 @@ const AlzaCore = {
     };
 
     // Process special prices - look for main price box only, excluding NEO and alternative boxes
-    const mainPriceBoxWrapper = doc.querySelector(".js-price-detail__main-price-box-wrapper");
     let specialPriceElement = null;
     let specialPriceHeader = null;
     let specialPriceHeaderContainer = null;
@@ -5246,6 +5256,87 @@ const AlzaCore = {
     if (removed === 0) return 0;
     entries.splice(0, entries.length, ...this.mergeSameEntries(kept, { looseAvailability: true }));
     return removed;
+  },
+
+  // Ceny záznamu bez cizí přeškrtnuté ceny – jak by je přečetl opravený detail (extractPricesFromDocument): bez původní
+  // ceny (box s nadpisem akce, Black Friday), a byla-li akční cena pod přeškrtnutou, hlavní cena jako původní (běžný
+  // box). Záznam se změnou názvu, bez původní ceny nebo s jedinou původní cenou žádnou opravu nemá
+  getForeignCompareFixes(entry) {
+    const prices = entry?.p;
+    if (!prices || typeof prices !== "object" || typeof prices.original !== "number" || entry.n) return [];
+    const { original, ...rest } = prices;
+    const fixes = Object.keys(rest).length > 0 ? [rest] : [];
+    if (typeof rest.special === "number" && rest.special < original) {
+      const { special, ...others } = rest;
+      fixes.push({ ...others, original: special });
+    }
+    return fixes;
+  },
+
+  // Oprava historie po chybě do 2026.12.21: detail produktu bral přeškrtnutou cenu odkudkoli ze stránky – u zboží,
+  // které není skladem, ze záložky Alternativy (zlevněná dlaždice jiného produktu). Otevřená stránka (skript Alzy
+  // alternativy dočte) tak ukládala { special: 1 949, original: 2 799 } a kontrola na pozadí (stažené HTML je nemá)
+  // { original: 1 949 } – v historii se střídaly. Cizí je přeškrtnutá cena, u které se to aspoň jednou střídalo:
+  // záznam s ní má po obou stranách záznam s opravenými cenami (getForeignCompareFixes). Smažou se všechny záznamy
+  // s cizí cenou, které mají opravené ceny vedle sebe (i poslední záznam historie), dokud nějaké jsou; sousední
+  // záznamy se stejnými cenami se sloučí (ne přes díru ve sledování). Jednorázová změna přeškrtnuté ceny se nestřídá
+  // a zůstane. Vrací cizí přeškrtnuté ceny (prázdné pole = beze změny); mění entries
+  removeForeignCompareEntries(entries) {
+    if (!Array.isArray(entries)) return [];
+    const fixedBy = (entry, other) => Boolean(other?.p) && this.getForeignCompareFixes(entry).some((prices) => this.isSamePriceMap(prices, other.p));
+    const foreign = new Set();
+    entries.forEach((entry, index) => {
+      if (fixedBy(entry, entries[index - 1]) && fixedBy(entry, entries[index + 1])) foreign.add(entry.p.original);
+    });
+    if (foreign.size === 0) return [];
+    let current = entries;
+    for (;;) {
+      const kept = current.filter((entry, index) => !(foreign.has(entry?.p?.original) && (fixedBy(entry, current[index - 1]) || fixedBy(entry, current[index + 1]))));
+      if (kept.length === current.length) break;
+      current = this.mergeSameEntries(kept, { looseAvailability: true });
+    }
+    entries.splice(0, entries.length, ...current);
+    return [...foreign];
+  },
+
+  // Záznam ceny po removeForeignCompareEntries (entries = opravená historie, foreign = cizí přeškrtnuté ceny): poslední
+  // načtené ceny s cizí přeškrtnutou cenou se opraví podle posledního záznamu historie (jinak by další kontrola
+  // ohlásila „Původní cena: 2 799 → 1 949“ znovu) a nejvyšší ceníková cena (maxPrice) rovná cizí ceně se přepočítá
+  // z historie, když historie dobu maxima pokrývá. Mění record, vrací true při změně
+  repairForeignCompareRecord(record, entries, foreign) {
+    if (!record || typeof record !== "object" || !Array.isArray(foreign) || foreign.length === 0) return false;
+    const history = (Array.isArray(entries) ? entries : []).filter((entry) => Number.isFinite(entry?.t) && entry.p && typeof entry.p === "object");
+    let changed = false;
+    const current = this.toPriceMap(record);
+    const last = history[history.length - 1];
+    if (foreign.includes(current.original) && last) {
+      const fix = this.getForeignCompareFixes({ p: current }).find((prices) => this.isSamePriceMap(prices, last.p));
+      if (fix && Object.hasOwn(fix, "original")) {
+        record.original = record.special;
+        delete record.special;
+        changed = true;
+      } else if (fix) {
+        delete record.original;
+        changed = true;
+      }
+    }
+    const max = record.maxPrice;
+    if (foreign.includes(max?.value) && history.length > 0 && max.timestamp >= history[0].t) {
+      let best = null;
+      const consider = (prices, timestamp) => {
+        const values = Object.values(prices).filter((value) => Number.isFinite(value));
+        if (values.length === 0) return;
+        const value = Math.max(...values);
+        if (!best || value > best.value) best = { value, timestamp };
+      };
+      history.forEach((entry) => consider(entry.p, entry.t));
+      consider(this.toPriceMap(record), Number.isFinite(record.lastUpdated) ? record.lastUpdated : max.timestamp);
+      if (best && best.value !== max.value) {
+        record.maxPrice = best;
+        changed = true;
+      }
+    }
+    return changed;
   },
 
   // Nejvýš historyMaxEntries nejnovějších záznamů (mění entries). Zahozením nejstarších se nesmí ztratit

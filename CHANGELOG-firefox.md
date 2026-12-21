@@ -2,6 +2,11 @@
 
 ## Nevydáno
 
+## 2026.12.21
+
+- Zboží, které není skladem: přeškrtnutá cena jiného produktu ze záložky Alternativy se už nebere jako původní cena produktu (nesprávné změny „Původní cena: 2 799 Kč → 1 949 Kč“ a varování o přeškrtnuté ceně); dřívější chybné záznamy se z historie a přehledu změn samy smažou
+- Průvodce: úvod uvádí správný počet kroků (pět – i krok Extra)
+
 ## 2026.12.20
 
 - Peněženka poukazů: z vloženého e-mailu se pozná hodnota kódu i vedle jiné slevy v textu (doporučení AlzaPlus+: „kód v hodnotě 100 Kč“ vedle „členství se slevou 20 %“)

@@ -309,6 +309,52 @@ const AlzaStore = {
       });
       return removed;
     },
+    // Detail produktu, který není skladem, bral do 2026.12.21 přeškrtnutou cenu zlevněné dlaždice ze záložky
+    // Alternativy – v historii se střídala s cenou z kontroly na pozadí. Záznamy s cizí přeškrtnutou cenou smazat
+    // (AlzaCore.removeForeignCompareEntries), opravit záznam ceny (repairForeignCompareRecord) a z přehledu změn
+    // v popupu vyřadit změny, které stály jen na cizí ceně
+    "foreignComparePrice-2026-12"(all, updates) {
+      const foreignByProduct = new Map();
+      let removed = 0;
+      Object.keys(all).forEach((storageKey) => {
+        const parsed = AlzaCore.parseProductStorageKey(storageKey);
+        const stored = updates[storageKey] ?? all[storageKey];
+        if (parsed?.kind !== "history" || !Array.isArray(stored)) return;
+        const entries = structuredClone(stored);
+        const before = entries.length;
+        const foreign = AlzaCore.removeForeignCompareEntries(entries);
+        if (foreign.length === 0) return;
+        updates[storageKey] = entries;
+        removed += before - entries.length;
+        foreignByProduct.set(parsed.productKey, { foreign, domain: parsed.domain });
+        const priceKey = AlzaCore.storagePrefixes.price + parsed.productKey;
+        const record = updates[priceKey] ?? all[priceKey];
+        if (!AlzaStore.isObject(record)) return;
+        const repaired = structuredClone(record);
+        if (AlzaCore.repairForeignCompareRecord(repaired, entries, foreign)) updates[priceKey] = repaired;
+      });
+      if (foreignByProduct.size === 0) return removed;
+      // Přehled změn: položka dotčeného produktu, jejíž každý řádek obsahuje cizí cenu („Původní cena: 2 799 Kč → …“)
+      const stateKey = AlzaCore.storageKeys.watchState;
+      const state = updates[stateKey] ?? all[stateKey];
+      if (!AlzaStore.isObject(state) || !Array.isArray(state.recent)) return removed;
+      const isForeignOnly = (item) => {
+        const product = AlzaStore.isObject(item) ? foreignByProduct.get(item.key) : null;
+        const lines = item?.linesGross || item?.lines;
+        if (!product || !Array.isArray(lines) || lines.length === 0) return false;
+        const texts = product.foreign.map((price) => AlzaCore.formatPrice(price, product.domain));
+        return lines.every((line) => typeof line === "string" && texts.some((text) => line.includes(text)));
+      };
+      const dropped = state.recent.filter(isForeignOnly);
+      if (dropped.length === 0) return removed;
+      const droppedKeys = new Set(dropped.map((item) => item.key));
+      updates[stateKey] = {
+        ...state,
+        recent: state.recent.filter((item) => !isForeignOnly(item)),
+        ...(Array.isArray(state.unseen) && { unseen: state.unseen.filter((key) => !droppedKeys.has(key)) }),
+      };
+      return removed + dropped.length;
+    },
   },
 
   async runCleanups() {

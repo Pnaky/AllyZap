@@ -4,7 +4,7 @@
   "description": "__MSG_description__",
   "default_locale": "en",
   "author": "Jan Pňakovič",
-  "version": "2026.12.20",
+  "version": "2026.12.21",
   "homepage_url": "https://allyzap.cz/",
   "minimum_chrome_version": "121",
   "browser_specific_settings": {

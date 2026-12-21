@@ -504,8 +504,13 @@
       for (let parent = parentOf(node); parent; parent = parentOf(parent)) if (added.has(parent)) return true;
       return false;
     };
+    // Změny v pořadí dokumentu (předek před potomkem): processAll nejdřív vrátí původní barvy všech prvků dávky a pak
+    // je čte popořadě – potomek přečtený před předkem by viděl jeho původní světlé pozadí a zůstal by bez přebarvení
+    // (přilepená hlavička: změna třídy obalu a konec přechodu ikon ve stejném snímku → tmavě modré ikony na černé)
     const elements = new Set();
-    entries.filter(([node]) => !covered(node)).forEach(([node, whole]) => subtree(node, whole).forEach((element) => elements.add(element)));
+    const roots = entries.filter(([node]) => !covered(node));
+    if (roots.length > 1) roots.sort(([a], [b]) => documentOrder(a, b));
+    roots.forEach(([node, whole]) => subtree(node, whole).forEach((element) => elements.add(element)));
     processAll([...elements], true);
   };
   // Zpracování těsně před dalším vykreslením (requestAnimationFrame) – nový nebo změněný prvek se nikdy neukáže

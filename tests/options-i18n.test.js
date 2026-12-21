@@ -124,8 +124,8 @@ test("záloha: každý klíč storageKeys je v záloze, nebo výslovně vyňatý
     assert.ok(data.WIPE_KEYS.includes(key) !== data.KEPT_ON_WIPE.includes(key), `${key}: buď se smaže, nebo zůstane`);
   });
   [...backedUp, ...excluded, ...data.KEPT_ON_WIPE].forEach((key) => assert.ok(all.includes(key), `${key} není v storageKeys`));
-  // Smazání nechá jen nastavení, log chyb, záznam jednorázových oprav a viděné novinky
-  const kept = [AlzaCore.storageKeys.settings, AlzaCore.storageKeys.errorLog, AlzaCore.storageKeys.cleanups, AlzaCore.storageKeys.news];
+  // Smazání nechá jen nastavení, log chyb, záznam jednorázových oprav, viděné novinky a náhled Extra (vývojová verze)
+  const kept = [AlzaCore.storageKeys.settings, AlzaCore.storageKeys.errorLog, AlzaCore.storageKeys.cleanups, AlzaCore.storageKeys.news, AlzaCore.storageKeys.extraPreview];
   assert.deepEqual([...data.KEPT_ON_WIPE].sort(), kept.sort());
   ["purchases", "purchasesSync", "codes", "cashbacks", "cashbackReminders", "cashbackTerms", "cleanup"].forEach((name) =>
     assert.ok(data.WIPE_KEYS.includes(AlzaCore.storageKeys[name]), `smaže se ${name}`)

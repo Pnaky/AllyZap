@@ -28,6 +28,13 @@ const AlzaExtra = {
   // místo zapnutí ukazují upoutávku „brzy“. Po schválení přepnout na false (a vrátit affiliate.idp)
   comingSoon: true,
 
+  // Náhled pro autora: ve vývojové verzi (storageKeys.extraPreview – nastaví ho služba na pozadí podle
+  // management.getSelf) se Extra chová jako po vydání. Volá AlzaCore.getSettings – stránky i content scripty rozhodují
+  // o Extra až po načtení nastavení. Vydaný balíček (installType "normal") zůstává u upoutávky „brzy“
+  applyPreview(flag) {
+    if (flag === true) this.comingSoon = false;
+  },
+
   // Motivy rozšíření: accent = hlavní barva (záhlaví popupu, tlačítka, odkazy, ikony), soft = světlé pozadí
   // (štítky), line = rámeček prvků na Alze. Kontrast accent na bílé aspoň 4,5 : 1
   themes: {

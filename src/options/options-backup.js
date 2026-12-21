@@ -38,12 +38,14 @@ const OptionsData = (() => {
     [keys.energy]: "mezipaměť spotřeby televizí a monitorů – načte se znovu ze stránek produktů",
     [keys.journal]: "deník nákupů (AllyZap Extra) – patří k tomuto prohlížeči; vypsat ho jde exportem do CSV",
     [keys.extraState]: "stav měsíčního souhrnu – patří k tomuto prohlížeči",
+    [keys.extraPreview]: "náhled Extra ve vývojové verzi – nastaví ho služba na pozadí",
     [keys.partnerVisits]: "čas návštěvy Alzy přes jiného partnera – patří k tomuto prohlížeči a po 24 hodinách nemá význam",
   };
 
   // „Smazat všechna data“ nechá nastavení, log chyb (diagnostika, když se něco pokazí), záznam jednorázových
-  // oprav (jinak by se spustily znovu na nová data) a viděné novinky. Všechno ostatní ze storageKeys se smaže
-  const KEPT_ON_WIPE = [keys.settings, keys.errorLog, keys.cleanups, keys.news];
+  // oprav (jinak by se spustily znovu na nová data), viděné novinky a náhled Extra ve vývojové verzi. Všechno ostatní ze
+  // storageKeys se smaže
+  const KEPT_ON_WIPE = [keys.settings, keys.errorLog, keys.cleanups, keys.news, keys.extraPreview];
   const WIPE_KEYS = Object.values(keys).filter((key) => !KEPT_ON_WIPE.includes(key));
 
   // Záznam ceny po produktech (alzaPrice_<doména>_<id>); starý formát alzaPrices_<doména> jen z importu starších záloh

@@ -18,6 +18,24 @@ function setup(storage = {}) {
   return { AlzaCore, AlzaExtra: context.AlzaExtra, AlzaStore: context.AlzaStore, AlzaYear: context.AlzaYear, data: chrome.storage.local.data, context };
 }
 
+test("náhled Extra ve vývojové verzi: getSettings s příznakem storageKeys.extraPreview zruší „brzy“, bez něj ne", async () => {
+  const off = loadCore({ files: [] });
+  await off.AlzaCore.getSettings();
+  assert.equal(off.context.AlzaExtra.comingSoon, true, "vydaný balíček – bez příznaku zůstává upoutávka");
+  const dev = loadCore({ storage: { alzaExtraPreview: true }, files: [] });
+  assert.equal(dev.AlzaCore.storageKeys.extraPreview, "alzaExtraPreview");
+  await dev.AlzaCore.getSettings();
+  assert.equal(dev.context.AlzaExtra.comingSoon, false, "vývojová verze – Extra jako po vydání");
+  assert.equal(dev.context.AlzaExtra.isOn({ extraEnabled: true }), true);
+  dev.context.AlzaExtra.applyPreview("true");
+  const strict = loadCore({ storage: { alzaExtraPreview: "true" }, files: [] });
+  await strict.AlzaCore.getSettings();
+  assert.equal(strict.context.AlzaExtra.comingSoon, true, "jen přesně true");
+  const bg = fs.readFileSync(path.join(ROOT, "src/background.js"), "utf8");
+  assert.match(bg, /installType === "development"/, "příznak jen podle management.getSelf ve službě na pozadí");
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"), /"management"/, "bez oprávnění management");
+});
+
 // === Partnerské odkazy ===
 
 test("partnerský odkaz: staré sledovací parametry pryč, náš kód; bez našeho kódu se nic nemaže", () => {

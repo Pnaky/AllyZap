@@ -6,7 +6,7 @@ const WELCOME_TEXTS = {
     pageTitle: "Vítejte – AllyZap",
     subtitle: "Průvodce nastavením",
     heroTitle: "Vítejte! Za minutu je nastaveno.",
-    heroLead: "AllyZap si od dneška zapisuje ceny na Alze, hlídá vaše nákupní seznamy a upozorní na podezřelé slevy. Projdeme spolu čtyři kroky.",
+    heroLead: "AllyZap si od dneška zapisuje ceny na Alze, hlídá vaše nákupní seznamy a upozorní na podezřelé slevy. Projdeme spolu pět kroků.",
     factHistoryTitle: "Historie začíná dneškem",
     factHistory: "Ceny z doby před instalací rozšíření nezná. Čím déle běží, tím líp pozná výhodnou cenu – hodnocení ceny potřebuje aspoň 14 dní historie.",
     factAccountTitle: "Jen přihlášení a s DPH",
@@ -144,7 +144,7 @@ const WELCOME_TEXTS = {
     pageTitle: "Vitajte – AllyZap",
     subtitle: "Sprievodca nastavením",
     heroTitle: "Vitajte! O minútu je nastavené.",
-    heroLead: "AllyZap si od dnešného dňa zapisuje ceny na Alze, stráži vaše nákupné zoznamy a upozorní na podozrivé zľavy. Prejdeme spolu štyri kroky.",
+    heroLead: "AllyZap si od dnešného dňa zapisuje ceny na Alze, stráži vaše nákupné zoznamy a upozorní na podozrivé zľavy. Prejdeme spolu päť krokov.",
     factHistoryTitle: "História začína dnes",
     factHistory: "Ceny spred inštalácie rozšírenia nepozná. Čím dlhšie beží, tým lepšie spozná výhodnú cenu – hodnotenie ceny potrebuje aspoň 14 dní histórie.",
     factAccountTitle: "Len prihlásení a s DPH",
@@ -282,7 +282,7 @@ const WELCOME_TEXTS = {
     pageTitle: "Üdvözöljük – AllyZap",
     subtitle: "Beállítási varázsló",
     heroTitle: "Üdvözöljük! Egy perc, és kész.",
-    heroLead: "Az AllyZap mától rögzíti az árakat az Alzán, figyeli a bevásárlólistáit, és figyelmeztet a gyanús akciókra. Négy lépésben beállítjuk.",
+    heroLead: "Az AllyZap mától rögzíti az árakat az Alzán, figyeli a bevásárlólistáit, és figyelmeztet a gyanús akciókra. Öt lépésben beállítjuk.",
     factHistoryTitle: "Az előzmények ma kezdődnek",
     factHistory: "A bővítmény telepítése előtti árakat nem ismeri. Minél tovább fut, annál jobban felismeri a kedvező árat – az ár értékeléséhez legalább 14 napnyi előzmény kell.",
     factAccountTitle: "Csak bejelentkezve és ÁFÁ-val",
@@ -420,7 +420,7 @@ const WELCOME_TEXTS = {
     pageTitle: "Welcome – AllyZap",
     subtitle: "Setup guide",
     heroTitle: "Welcome! You'll be set up in a minute.",
-    heroLead: "From today, AllyZap records prices on Alza, watches your shopping lists and flags suspicious discounts. Let's go through four steps.",
+    heroLead: "From today, AllyZap records prices on Alza, watches your shopping lists and flags suspicious discounts. Let's go through five steps.",
     factHistoryTitle: "History starts today",
     factHistory: "It doesn't know prices from before the extension was installed. The longer it runs, the better it recognises a good price – the price rating needs at least 14 days of history.",
     factAccountTitle: "Signed in, prices incl. VAT",
@@ -559,6 +559,28 @@ const WELCOME_TEXTS = {
 // Odrážky novinek po vydáních (průvodce #news) – klíč = verze z AlzaCore.releases (src/shared/core.js), nejnovější
 // první; ve všech jazycích stejný počet odrážek (hlídá tests/welcome.test.js). Jen to, co uživatele zajímá – krátce
 const RELEASE_NEWS = {
+  "2026.12.21": {
+    cz: [
+      "Zboží, které není skladem: přeškrtnutá cena jiného produktu ze záložky Alternativy se už nebere jako původní cena – nesprávné změny ceny a varování zmizí.",
+      "Chybné záznamy v historii cen a v přehledu změn AllyZap po aktualizaci sám smaže a dopočítá nejvyšší ceníkovou cenu.",
+      "Průvodce nastavením uvádí správný počet kroků.",
+    ],
+    sk: [
+      "Tovar, ktorý nie je na sklade: prečiarknutá cena iného produktu zo záložky Alternatívy sa už neberie ako pôvodná cena – nesprávne zmeny ceny a upozornenia zmiznú.",
+      "Chybné záznamy v histórii cien a v prehľade zmien AllyZap po aktualizácii sám zmaže a dopočíta najvyššiu cenníkovú cenu.",
+      "Sprievodca nastavením uvádza správny počet krokov.",
+    ],
+    hu: [
+      "Nem raktáron lévő termékek: az Alternatívák fülön lévő másik termék áthúzott ára már nem számít eredeti árnak – a hibás árváltozások és figyelmeztetések eltűnnek.",
+      "A hibás bejegyzéseket az árelőzményekből és a változások áttekintéséből az AllyZap a frissítés után maga törli, és újraszámolja a legmagasabb listaárat.",
+      "A beállítási varázsló a lépések helyes számát mutatja.",
+    ],
+    en: [
+      "Products out of stock: the crossed-out price of another product in the Alternatives tab is no longer taken as the original price – wrong price changes and warnings are gone.",
+      "After the update AllyZap removes the wrong entries from the price history and the change overview by itself and recalculates the highest list price.",
+      "The setup guide shows the right number of steps.",
+    ],
+  },
   "2026.12.20": {
     cz: [
       "Rok s AllyZap: přehled vašeho roku na Alze – útrata, největší nákupy, značky, záruky a místa doručení – a příběh ke sdílení jedním odkazem.",

@@ -182,6 +182,19 @@ async function showReleaseNews(previousVersion) {
 // (Firefox alarmy po restartu nedrží a bez posluchače by se stránka na pozadí nespustila)
 chrome.runtime.onStartup.addListener(() => {});
 
+// Náhled AllyZap Extra jen ve vývojové verzi (rozbalené rozšíření v Chrome/Edge, dočasný doplněk ve Firefoxu):
+// management.getSelf nepotřebuje oprávnění „management“. Vydaný balíček nebo prohlížeč bez API (Safari) příznak smaže.
+// Zapisuje se jen při změně (služba na pozadí se probouzí často)
+async function syncExtraPreview() {
+  const key = AlzaCore.storageKeys.extraPreview;
+  const self = await Promise.resolve(chrome.management?.getSelf?.()).catch(() => null);
+  const preview = self?.installType === "development";
+  const { [key]: stored } = await chrome.storage.local.get(key);
+  if (preview && stored !== true) await chrome.storage.local.set({ [key]: true });
+  else if (!preview && stored !== undefined) await chrome.storage.local.remove(key);
+}
+syncExtraPreview().catch((error) => console.error("Náhled Extra se nepodařilo nastavit:", error));
+
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === QUIET_END_ALARM_NAME) {
     flushPendingNotifications().catch((error) => console.error("Odložené notifikace se nepodařilo odeslat:", error));
